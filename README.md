@@ -4,7 +4,7 @@ Türkçe, kurulum gerektirmeyen kafe yönetimi. Telefon, tablet ve kasa için ma
 
 ## Kullanım
 
-**GitHub Pages:** Deponun **Settings → Pages → Source → GitHub Actions** seçeneğini etkinleştirin. `main` dalına gönderilen değişiklikler test edilip yayınlanır. Bu depoda bir kez yapılandırıldıktan sonra otomatik devam eder.
+**GitHub Pages:** Hem **GitHub Actions** hem de **Deploy from a branch → main → / (root)** desteklenir. `main` dalına gönderilen değişiklikler test edilip yayınlanır. Kök dizindeki `index.html` ve yayın dosyaları derlenmiş çıktıdır; geliştirme HTML girişi `app.html` dosyasıdır. `npm run build` her iki yayın yöntemini aynı dosyalarla günceller. Kaynak TypeScript dosyaları doğrudan ziyaretçiye çalıştırılmaz.
 
 İlk açılış **deneme modudur**. Örnek masalar ve fiyatlar içerir; kayıtlar sadece o tarayıcıda tutulur, başka cihazla paylaşılmaz. Gerçek servis için aşağıdaki Supabase kurulumunu tamamlayın. Deneme verileri gerçek sisteme aktarılmaz.
 
@@ -72,6 +72,8 @@ PostgreSQL testleri PGlite ile gerçek SQL, rol denetimi, sipariş fiyatı, geç
 
 ## Dosyalar
 
+- `app.html`: geliştirme/derleme girişi; kökteki `index.html` üretilmiş yayın çıktısıdır.
+- `scripts/prepare-pages.mjs`: Actions ve daldan yayını eşitler.
 - `src/domain/bill.ts`: hesap kuralları ve açıkça etiketli yerel deneme modeli.
 - `src/data/client.ts`: Supabase bağlantısı, giriş ve güvenli tekrar deneme.
 - `src/main.ts`, `src/styles.css`: masa, menü, kasa, rapor ve ayarlar arayüzü.

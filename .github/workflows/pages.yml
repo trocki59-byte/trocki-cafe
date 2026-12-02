@@ -2,6 +2,7 @@ name: Test and deploy Troçki-Cafe
 on:
   push:
     branches: [main]
+    paths-ignore: ["index.html", "assets/**", "images/**", "app-icon.png", "setup.sql", ".nojekyll"]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -11,6 +12,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,6 +24,16 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Keep branch-based Pages output in sync
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html assets images app-icon.png setup.sql .nojekyll
+          if ! git diff --cached --quiet; then
+            git commit -m "build: synchronize GitHub Pages static output"
+            git push origin HEAD:main
+          fi
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
