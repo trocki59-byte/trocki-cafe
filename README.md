@@ -6,7 +6,7 @@ Türkçe, kurulum gerektirmeyen kafe yönetimi. Telefon, tablet ve kasa için ma
 
 **GitHub Pages:** Hem **GitHub Actions** hem de **Deploy from a branch → main → / (root)** desteklenir. `main` dalına gönderilen değişiklikler test edilip yayınlanır. Kök dizindeki `index.html` ve yayın dosyaları derlenmiş çıktıdır; geliştirme HTML girişi `app.html` dosyasıdır. `npm run build` her iki yayın yöntemini aynı dosyalarla günceller. Kaynak TypeScript dosyaları doğrudan ziyaretçiye çalıştırılmaz.
 
-İlk açılış **deneme modudur**. Örnek masalar ve fiyatlar içerir; kayıtlar sadece o tarayıcıda tutulur, başka cihazla paylaşılmaz. Gerçek servis için aşağıdaki Supabase kurulumunu tamamlayın. Deneme verileri gerçek sisteme aktarılmaz.
+Yayınlanan uygulama `trocki-cafe` Supabase projesine hazır bağlıdır; yeni cihazlarda personel giriş ekranı açılır. Proje URL ve yayınlanabilir anahtar `src/data/deployment.ts` içindedir; bunlar tarayıcıya açık bağlantı bilgileridir. Secret / service_role anahtarı bulunmaz. Başka bir kafe için aşağıdaki kurulum adımları izlenip Bağlantı Ayarları üzerinden ayrı proje seçilebilir. Deneme modu Bağlantı Ayarları içinden açılabilir; demo verileri sadece o cihazda saklanır ve gerçek sisteme aktarılmaz.
 
 ## Ortak kasa ve garson sistemi
 
@@ -76,6 +76,8 @@ PostgreSQL testleri PGlite ile gerçek SQL, rol denetimi, sipariş fiyatı, geç
 - `scripts/prepare-pages.mjs`: Actions ve daldan yayını eşitler.
 - `src/domain/bill.ts`: hesap kuralları ve açıkça etiketli yerel deneme modeli.
 - `src/data/client.ts`: Supabase bağlantısı, giriş ve güvenli tekrar deneme.
+- `src/data/deployment.ts`: varsayılan kafenin herkese açık proje URL/publishable anahtar yapılandırması.
+- `src/data/connection.ts`: cihaz tercihi, açık demo seçimi ve varsayılan bağlantı çözümü.
 - `src/main.ts`, `src/styles.css`: masa, menü, kasa, rapor ve ayarlar arayüzü.
 - `backend/setup.sql`: özel şemadaki kayıtlar, yetki denetimi, atomik RPC işlemleri.
 - `public/setup.sql`: uygulamadaki indirilebilir kurulum dosyası; ana dosyayla aynı tutulur.
