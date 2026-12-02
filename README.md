@@ -95,3 +95,16 @@ PostgreSQL testleri PGlite ile gerçek SQL, rol denetimi, sipariş fiyatı, geç
 ## Görseller
 
 Menü görselleri Unsplash üzerinden yerel dosya olarak eklenmiştir ve temsilidir. Gerçek ürün fotoğraflarıyla değiştirilebilir. Fontlar Google Fonts üzerinden alınır; çevrimdışı durumda sistem yazı tipi kullanılır.
+
+
+## Bilgisayar ve Android'e kurulum (PWA)
+
+Canlı uygulamayı Chrome veya Edge ile açın ve üst bölümdeki **Uygulamayı Yükle** düğmesine basın. Tarayıcının kurulum onayını verin. Android'de menüdeki **Uygulamayı yükle / Ana ekrana ekle** seçeneği de kullanılabilir. iPhone/iPad için Safari → Paylaş → Ana Ekrana Ekle kullanılır. Kurulum, aynı uygulamayı bağımsız pencerede açar; EXE/APK dosyası değildir. Mevcut personel hesabı ve Supabase veritabanı kullanılır.
+
+Uygulama HTTPS üzerinden yayınlanmalıdır (geliştirmede localhost desteklenir). `manifest.webmanifest`, `sw.js`, `offline.html` ve `icons/` alt dizini uygulamayla aynı dizinde yayınlanır. GitHub Pages'in `/trocki-cafe/` alt dizini desteklenir.
+
+Servis çalışanı yalnızca bağlantı bilgilendirme sayfasını ve kurulum simgelerini önbelleğe alır. Supabase/API, oturum, sipariş ve ödeme yanıtları CacheStorage'a yazılmaz. Çevrimdışı açılışta işlem ekranı yerine bağlantı açıklaması gösterilir. Sipariş ve ödeme için internet gerekir; çevrimdışı satış kuyruğu yoktur. Servis çalışanı güncellemesi açık ödeme ekranını zorla yenilemez.
+
+`public/sw.js` sürümü paketleme sırasında ikon ve worker içeriğinden türetilir; başka uygulamaların önbellekleri silinmez. `public/icons/` dosyaları onaylanan fincan ikonunun kurulum boyutlarıdır.
+
+Genel indirme paketi hazırlanırken `VITE_CAFE_DEMO_BUILD=true` ile Vite derlemesi yapılır; bu paket kişisel kafenin varsayılan proje bağlantısını içermez. Canlı uygulamanın normal derlemesinde bu değişken kullanılmaz. Başka bir tarayıcıdan veya cihazdan giriş yapılınca o cihazın kendi personel oturumu açılır.

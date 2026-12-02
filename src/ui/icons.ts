@@ -1,4 +1,5 @@
 export function icon(name:string,size=20){const paths:Record<string,string>={
+ install:'<path d="M12 3v12m-4-4 4 4 4-4M4 15v5h16v-5"/>',
  coffee:'<path d="M4 8h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 9h2a3 3 0 0 1 0 6h-2M7 3v2m4-2v2M2 22h18"/>',
  tables:'<rect x="3" y="5" width="18" height="10" rx="3"/><path d="M6 15v5m12-5v5M8 2h8M8 18h8"/>',
  products:'<path d="M3 9h18v12H3zM3 9l3-6h12l3 6M9 9V3m6 6V3M9 14h6"/>',
