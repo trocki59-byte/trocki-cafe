@@ -1,0 +1,33 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { applyAction, initialState, snapshot, type Action, type State, type View, type Role } from '../domain/bill.ts';
+export interface Connection {url:string;key:string}
+export interface Pending {action:Action;id:string;userId:string}
+const CONFIG='trocki-cafe-connection';const DEMO='trocki-cafe-demo-v1';
+export const readConnection=():Connection|null=>{try {const v=JSON.parse(localStorage.getItem(CONFIG)||'null');if(v?.url&&v?.key)return v;}catch{}return import.meta.env.VITE_SUPABASE_URL&&import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?{url:import.meta.env.VITE_SUPABASE_URL,key:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}:null;};
+export function saveConnection(c:Connection|null){if(c){const u=new URL(c.url);if(u.protocol!=='https:'||u.username||u.password||u.pathname!=='/'||u.search||u.hash)throw Error('Geçerli HTTPS proje adresini girin.');if(!c.key.startsWith('sb_publishable_')&&!c.key.startsWith('eyJ'))throw Error('Publishable veya anon anahtarını girin.');if(c.key.startsWith('eyJ')){try{const claims=JSON.parse(atob(c.key.split('.')[1].replaceAll('-','+').replaceAll('_','/')));if(claims.role!=='anon')throw Error();}catch{throw Error('Yalnızca publishable / anon anahtarı kullanılabilir.');}}localStorage.setItem(CONFIG,JSON.stringify({url:u.origin,key:c.key.trim()}));}else localStorage.removeItem(CONFIG);}
+function demoSeed():State {let s=initialState();const who={id:'demo',name:'Demo Yönetici',role:'manager' as const}; for(const [table,items] of [[2,[{productId:'latte',qty:2,note:''}]], [3,[{productId:'turk-kahvesi',qty:2,note:'Az şekerli'},{productId:'cikolatali-pasta',qty:1,note:''}]], [7,[{productId:'cay',qty:3,note:''},{productId:'limonlu-kek',qty:1,note:''}]]] as const) s=applyAction(s,{type:'add_order',table,items:[...items]},who,crypto.randomUUID()); return s;}
+export class CafeClient {
+ supabase:SupabaseClient|null; demo:State; demoRole:Role='manager'; userId='demo';
+ constructor(){const c=readConnection();this.supabase=c?createClient(c.url,c.key):null;try{this.demo=JSON.parse(localStorage.getItem(DEMO)||'null')||demoSeed();}catch{this.demo=demoSeed();}}
+ get isDemo(){return !this.supabase;}
+ get pendingKey(){return `trocki-cafe-pending:${readConnection()?.url||'demo'}:${this.userId}`;}
+ get pending():Pending|null {try{return JSON.parse(sessionStorage.getItem(this.pendingKey)||'null');}catch{return null;}}
+ async load():Promise<View|null> {
+  if(!this.supabase)return snapshot(this.demo,{id:'demo',name:'Demo Kullanıcı',role:this.demoRole});
+  const {data:session,error:authError}=await this.supabase.auth.getSession();if(authError)throw authError;
+  if(!session.session)return null;this.userId=session.session.user.id;
+  const {data,error}=await this.supabase.rpc('cafe_snapshot');if(error)throw Error(error.message);return data as View;
+ }
+ async login(email:string,password:string){const {error}=await this.supabase!.auth.signInWithPassword({email,password});if(error)throw Error('Giriş yapılamadı. E-posta ve şifrenizi kontrol edin.');}
+ async logout(){if(this.supabase){const {error}=await this.supabase.auth.signOut();if(error)throw error;}}
+ async send(action:Action):Promise<View>{if(this.pending)throw Error('Önce bekleyen işlemi tekrar deneyin.');return this.perform({action,id:crypto.randomUUID(),userId:this.userId});}
+ async retry():Promise<View>{const p=this.pending;if(!p||p.userId!==this.userId)throw Error('Bekleyen işlem bulunamadı.');return this.perform(p);}
+ private async perform(p:Pending):Promise<View>{
+  if(!this.supabase){const next=applyAction(this.demo,p.action,{id:'demo',name:'Demo',role:this.demoRole},p.id);localStorage.setItem(DEMO,JSON.stringify(next));this.demo=next;return (await this.load())!;}
+  sessionStorage.setItem(this.pendingKey,JSON.stringify(p));
+  const {data,error}=await this.supabase.rpc('cafe_action',{p_action:p.action,p_request_id:p.id});
+  if(error){if(error.code)sessionStorage.removeItem(this.pendingKey);throw Error(error.code?error.message:'Bağlantı kesildi. İşlem sonucu belirsiz; aynı işlem kimliğiyle tekrar deneyin.');}
+  sessionStorage.removeItem(this.pendingKey);return data as View;
+ }
+ resetDemo(){this.demo=demoSeed();localStorage.setItem(DEMO,JSON.stringify(this.demo));}
+}

@@ -1,1 +1,84 @@
-# trocki-cafe
+# Troçki-Cafe
+
+Türkçe, kurulum gerektirmeyen kafe yönetimi. Telefon, tablet ve kasa için masa/sipariş takibi, ürün yönetimi, parçalı nakit/kart tahsilat kaydı ve günlük raporlar.
+
+## Kullanım
+
+**GitHub Pages:** Deponun **Settings → Pages → Source → GitHub Actions** seçeneğini etkinleştirin. `main` dalına gönderilen değişiklikler test edilip yayınlanır. Bu depoda bir kez yapılandırıldıktan sonra otomatik devam eder.
+
+İlk açılış **deneme modudur**. Örnek masalar ve fiyatlar içerir; kayıtlar sadece o tarayıcıda tutulur, başka cihazla paylaşılmaz. Gerçek servis için aşağıdaki Supabase kurulumunu tamamlayın. Deneme verileri gerçek sisteme aktarılmaz.
+
+## Ortak kasa ve garson sistemi
+
+1. [Supabase](https://supabase.com/dashboard) üzerinde yeni bir proje oluşturun. Ücret ve kota seçimi size aittir.
+2. SQL Editor'de [backend/setup.sql](backend/setup.sql) dosyasını **bir kez** çalıştırın. Yeni proje içindir; kurulu veritabanında tekrar çalıştırmayın.
+3. Authentication → Users → Add user ile ilk yönetici için e-posta/şifreli, doğrulanmış kullanıcı oluşturun. UUID değerini kopyalayın.
+4. SQL Editor'de UUID değerini değiştirerek çalıştırın:
+
+```sql
+insert into private.staff (id, name, role)
+values ('KULLANICI_UUID', 'Yönetici', 'manager');
+```
+
+5. Projenin Connect / API Keys bölümünden proje URL'sini ve **publishable** anahtarını alın. Uygulama → Kurulum Rehberi → Proje Bilgilerini Gir üzerinden **her cihazda** aynı bilgileri kaydedin. Eski `anon` anahtarı da desteklenir. **Secret / service_role kullanılmaz.**
+6. Personel hesabıyla giriş yapın. Yeni personelleri Authentication bölümünde oluşturduktan sonra uygulamadaki **Ayarlar → Personel Ekle** alanında UUID, ad ve yetki girin. Genel kullanıcı kaydını Supabase Authentication ayarlarından kapatabilirsiniz.
+7. İki ayrı cihaz veya tarayıcı oturumunda garsonun masaya sipariş eklemesini ve kasada en geç yaklaşık 3 saniye sonra görünmesini kontrol edin. Parçalı ve tam ödeme sonrası kalan bakiyeyi ve masanın kapanmasını doğrulayın.
+
+İsterseniz proje adresi ve yayınlanabilir anahtar `.env.example` üzerinden build sırasında sabitlenebilir. Bu değerler herkese açık ön yüz yapılandırmasıdır; güvenlik SQL'deki personel yetkilerinden gelir. Şifre veya yönetici anahtarını kaynak dosyalara koymayın.
+
+### Yetkiler
+
+| İşlem | Garson | Kasiyer | Yönetici |
+| --- | --- | --- | --- |
+| Masaları görme, sipariş ekleme/artırma | Evet | Evet | Evet |
+| Adet azaltma ve iptal | Hayır | Evet | Evet |
+| Ödeme ve günlük rapor | Hayır | Evet | Evet |
+| Ürün/fiyat, masa ve personel yönetimi | Hayır | Hayır | Evet |
+
+Son yönetici uygulama üzerinden kaldırılamaz. Authentication panelindeki kullanıcı silme işlemleri Supabase proje yöneticisinin sorumluluğundadır.
+
+## Çalışma ayrıntıları
+
+- B (Sade & Ferah) varsayılan. A (Sıcak & Samimi), B ve C (Modern & Koyu) temaları cihaz başına saklanır.
+- Başlangıç 12 masa; 1–100 arasında ayarlanabilir. Dolu masa kaldırılamaz.
+- Sipariş ürün adını/fiyatını kayıt anında saklar; sonraki fiyat değişiklikleri açık hesapları etkilemez.
+- Tutarlar kuruş tamsayısıdır. Fazla/negatif/sıfır ödeme reddedilir. Kısmi tahsilatın altına düşürecek iptal reddedilir. Bakiye sıfırlandığında hesap kapanır.
+- Ödemeler **kasada alınan ödemenin kaydıdır**. Karttan para çekilmez; POS veya online ödeme entegrasyonu yoktur.
+- Merkezi kayıt tek kafe içindir. PostgreSQL satır kilidi tüm değişiklikleri atomik sıraya koyar; işlem UUID'si tekrar tahsilatı engeller. Ana kayıt JSONB'dir; küçük tek kafe ölçeği için tasarlanmıştır. Çok şubeli/yüksek hacimli kullanım için normalleştirme ve sayfalama gerekir.
+- Canlı sistem yaklaşık 3 saniyede bir güncellenir; internet gerekir. Bağlantı belirsizliğinde aynı işlem kimliğiyle yeniden deneme sunulur; yeni işlemden önce bekleyen işlem sonuçlandırılmalıdır. Bekleyen işlem aynı sekmede yenileme sonrası korunur. Belirsiz işlem varken sekmeyi kapatmayın.
+- Rapor gün sınırı `Europe/Istanbul` zaman dilimidir. Günlük tahsilatlar kısmi ödemeleri içerir; bugün kapanan hesaplar ayrı gösterilir.
+- İnternetsiz sipariş kuyruğu, yazıcı/fiş entegrasyonu, iade ve harici POS entegrasyonu bu sürümde yoktur.
+- Yedekleme ve saklama politikasını Supabase planınızda yapılandırın.
+
+## Geliştirme ve doğrulama
+
+Node.js 24 veya üzeri gerekir. Ziyaretçinin kurulum yapması gerekmez.
+
+```sh
+npm ci
+npm test
+npm run build
+npm run dev
+```
+
+Tarayıcı testleri:
+
+```sh
+npx playwright install chromium
+npx playwright test
+```
+
+PostgreSQL testleri PGlite ile gerçek SQL, rol denetimi, sipariş fiyatı, geçersiz ödemeler, tekrar işlem ve hesap kapanışını sınar. Bu test, gerçek Supabase projesiyle iki cihaz arasında yapılacak kabul testinin yerini tutmaz.
+
+## Dosyalar
+
+- `src/domain/bill.ts`: hesap kuralları ve açıkça etiketli yerel deneme modeli.
+- `src/data/client.ts`: Supabase bağlantısı, giriş ve güvenli tekrar deneme.
+- `src/main.ts`, `src/styles.css`: masa, menü, kasa, rapor ve ayarlar arayüzü.
+- `backend/setup.sql`: özel şemadaki kayıtlar, yetki denetimi, atomik RPC işlemleri.
+- `public/setup.sql`: uygulamadaki indirilebilir kurulum dosyası; ana dosyayla aynı tutulur.
+- `.github/workflows/pages.yml`: test, derleme ve GitHub Pages yayını.
+
+## Görseller
+
+Menü görselleri Unsplash üzerinden yerel dosya olarak eklenmiştir ve temsilidir. Gerçek ürün fotoğraflarıyla değiştirilebilir. Fontlar Google Fonts üzerinden alınır; çevrimdışı durumda sistem yazı tipi kullanılır.
