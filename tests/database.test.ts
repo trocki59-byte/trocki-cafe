@@ -41,6 +41,27 @@ test('Postgres: gerçek yetkiler, işlemler ve ödeme bütünlüğü',async()=>{
  extra=await rpc({type:'add_order',table:3,items:[{productId:'cay',qty:1}]});const concurrent=extra.bills.find((b:any)=>b.table===3&&!b.closedAt);const itemId=concurrent.items[0].id;
  await rpc({type:'change_item',billId:concurrent.id,itemId,delta:1});
  extra=await rpc({type:'change_item',billId:concurrent.id,itemId,delta:1});assert.equal(extra.bills.find((b:any)=>b.id===concurrent.id).items[0].qty,3);
+ // Apply the compatible upgrade with orders already present; it must preserve them.
+ await db.exec('reset role');
+ const migration=await readFile(new URL('../backend/migrations/20261202_company_name.sql',import.meta.url),'utf8');
+ const fresh=await readFile(new URL('../backend/setup.sql',import.meta.url),'utf8');
+ assert.ok(fresh.includes(migration.split('\n').slice(1).join('\n').trim().replace('create or replace function','create function')));
+ await db.exec(migration);
+ await user(waiter);
+ await assert.rejects(()=>rpc({type:'set_company_name',name:'Başka Kafe'}),/yönetici/);
+ await user(manager);
+ await assert.rejects(()=>rpc({type:'set_company_name',name:1234}),/geçersiz/);
+ await assert.rejects(()=>rpc({type:'set_company_name',name:'x'.repeat(101)}),/100/);
+ await assert.rejects(()=>rpc({type:'set_company_name',name:'X\nY'}),/geçersiz/);
+ const renamed=await rpc({type:'set_company_name',name:'  Çınar & Ortakları Ltd. Şti.  '});
+ assert.equal(renamed.companyName,'Çınar & Ortakları Ltd. Şti.');
+ assert.deepEqual(renamed.bills,extra.bills);
+ await user(waiter);
+ const w=await db.query<{v:any}>('select public.cafe_snapshot() v');
+ assert.equal(w.rows[0].v.companyName,renamed.companyName);
+ await user(manager);
+ const cleared=await rpc({type:'set_company_name',name:''});
+ assert.equal(cleared.companyName,'');
  await db.exec('reset role; set role anon'); await assert.rejects(()=>db.query('select public.cafe_snapshot()'),/permission denied/);
  }finally{await db.close();}
 });

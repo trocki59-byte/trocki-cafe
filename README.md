@@ -26,6 +26,15 @@ values ('KULLANICI_UUID', 'Yönetici', 'manager');
 
 İsterseniz proje adresi ve yayınlanabilir anahtar `.env.example` üzerinden build sırasında sabitlenebilir. Bu değerler herkese açık ön yüz yapılandırmasıdır; güvenlik SQL'deki personel yetkilerinden gelir. Şifre veya yönetici anahtarını kaynak dosyalara koymayın.
 
+### Şirket adı
+
+Yönetici **Ayarlar → Şirket Bilgileri → Şirket Adı** alanından cihazlarda görünen
+adı değiştirebilir. Bu işlem mevcut sipariş, ödeme, masa, personel ve tema ayarlarını
+değiştirmez. Bu alan tek işletmenin adıdır; işletmeler arası veri ayrımı değildir.
+Mevcut bağımsız Supabase kurulumlarına özelliği eklemek için
+[şirket adı güncellemesini](backend/migrations/20261202_company_name.sql) bir kez
+uygulayın; kurulum SQL dosyasını yeniden çalıştırmayın.
+
 ### Yetkiler
 
 | İşlem | Garson | Kasiyer | Yönetici |

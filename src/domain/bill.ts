@@ -4,7 +4,7 @@ export interface Product { id:string; name:string; category:string; price:number
 export interface Item { id:string; productId:string; name:string; price:number; qty:number; note:string; createdBy:string }
 export interface Payment { id:string; amount:number; method:'cash'|'card'; at:string; createdBy:string }
 export interface Bill { id:string; table:number; items:Item[]; payments:Payment[]; openedAt:string; closedAt:string|null }
-export interface State { tableCount:number; products:Product[]; bills:Bill[]; requests:Record<string,string> }
+export interface State { companyName?:string; tableCount:number; products:Product[]; bills:Bill[]; requests:Record<string,string> }
 export interface View extends Omit<State,'requests'> { staff:Staff; members:Staff[] }
 export type Action =
  | {type:'add_order'; table:number; items:{productId:string;qty:number;note?:string}[]}
@@ -12,6 +12,7 @@ export type Action =
  | {type:'pay';billId:string;amount:number;method:'cash'|'card'}
  | {type:'save_product';product:Product}
  | {type:'set_tables';count:number}
+ | {type:'set_company_name';name:string}
  | {type:'set_member';member:Staff;remove?:boolean};
 export const categories=['Pastalar','Kekler','Kuru Pastalar','Çaylar','Kahveler'];
 export const money=(n:number)=>new Intl.NumberFormat('tr-TR',{style:'currency',currency:'TRY',maximumFractionDigits:2}).format(n/100);
@@ -30,13 +31,13 @@ export function initialState():State {
  return {tableCount:12,products:rows.map(([id,name,category,price,icon])=>({id,name,category,price,icon,active:true})),bills:[],requests:{}};
 }
 const integer=(n:number,min:number,max:number)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
-export function snapshot(state:State,staff:Staff):View {return {tableCount:state.tableCount,products:state.products,bills:state.bills.filter(b=>staff.role!=='waiter'||!b.closedAt),staff,members:[]};}
+export function snapshot(state:State,staff:Staff):View {return {companyName:state.companyName??'',tableCount:state.tableCount,products:state.products,bills:state.bills.filter(b=>staff.role!=='waiter'||!b.closedAt),staff,members:[]};}
 export function applyAction(input:State,action:Action,staff:Staff,requestId:string):State {
  if(!['manager','cashier','waiter'].includes(staff.role)) throw Error('Yetkiniz yok.');
  const signature=JSON.stringify({action,user:staff.id});
  if(input.requests[requestId]) {if(input.requests[requestId]!==signature) throw Error('İşlem kimliği başka bir işlemde kullanıldı.'); return input;}
  const s=structuredClone(input); const now=new Date().toISOString();
- if(['save_product','set_tables','set_member'].includes(action.type)&&staff.role!=='manager') throw Error('Bu işlem için yönetici yetkisi gerekiyor.');
+ if(['save_product','set_tables','set_member','set_company_name'].includes(action.type)&&staff.role!=='manager') throw Error('Bu işlem için yönetici yetkisi gerekiyor.');
  if(action.type==='add_order') {
   if(!integer(action.table,1,s.tableCount)||!action.items.length||action.items.length>100) throw Error('Masa veya sipariş geçersiz.');
   const items=action.items.map(i=>{const p=s.products.find(p=>p.id===i.productId&&p.active); if(!p||!integer(i.qty,1,99)||(i.note?.length??0)>300) throw Error('Ürün, adet veya not geçersiz.');return {id:crypto.randomUUID(),productId:p.id,name:p.name,price:p.price,qty:i.qty,note:(i.note??'').trim(),createdBy:staff.id};});
@@ -62,6 +63,11 @@ export function applyAction(input:State,action:Action,staff:Staff,requestId:stri
   const index=s.products.findIndex(i=>i.id===p.id); if(index<0) s.products.push(p); else s.products[index]=p;
  } else if(action.type==='set_tables') {
   if(!integer(action.count,1,100)||s.bills.some(b=>!b.closedAt&&b.table>action.count)) throw Error('Masa sayısı 1–100 olmalı; dolu masa kaldırılamaz.');s.tableCount=action.count;
+ } else if(action.type==='set_company_name') {
+  if(typeof action.name!=='string'||/[\p{Cc}]/u.test(action.name)) throw Error('Şirket adı geçersiz.');
+  const name=action.name.trim();
+  if([...name].length>100) throw Error('Şirket adı en fazla 100 karakter olabilir.');
+  s.companyName=name;
  } else {throw Error('Personel yönetimi ortak sistemde kullanılabilir.');}
  s.requests[requestId]=signature; return s;
 }

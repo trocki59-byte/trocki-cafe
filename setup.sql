@@ -49,7 +49,7 @@ begin
  if person.id is null then raise exception 'Personel yetkiniz bulunamadı.' using errcode='42501'; end if;
  if request_id is null or a is null or typ is null then raise exception 'İşlem eksik.'; end if;
  -- One lock serializes all state-changing transactions.
- if typ in ('save_product','set_tables','set_member') and person.role<>'manager' then raise exception 'Bu işlem için yönetici yetkisi gerekiyor.' using errcode='42501';end if;
+ if typ in ('save_product','set_tables','set_member','set_company_name') and person.role<>'manager' then raise exception 'Bu işlem için yönetici yetkisi gerekiyor.' using errcode='42501';end if;
  if typ='pay' and person.role='waiter' then raise exception 'Ödeme alma yetkiniz yok.' using errcode='42501';end if;
  select * into old_request from private.requests where id=request_id;
  if found then
@@ -111,6 +111,13 @@ begin
   if not private.valid_int(a->'count',1,100) then raise exception 'Masa sayısı 1–100 olmalı.';end if;
   if exists(select 1 from jsonb_array_elements(s->'bills') where value->>'closedAt' is null and (value->>'table')::int>(a->>'count')::int) then raise exception 'Dolu masa kaldırılamaz.';end if;
   s=jsonb_set(s,'{tableCount}',a->'count');
+ elsif typ='set_company_name' then
+  if jsonb_typeof(a->'name') is distinct from 'string' or (a->>'name') ~ '[[:cntrl:]]' then
+   raise exception 'Şirket adı geçersiz.';
+  end if;
+  x=to_jsonb(regexp_replace(a->>'name','^[[:space:]]+|[[:space:]]+$','','g'));
+  if length(x #>> '{}')>100 then raise exception 'Şirket adı en fazla 100 karakter olabilir.'; end if;
+  s=jsonb_set(s,'{companyName}',x);
  elsif typ='set_member' then
   member_id=(a->'member'->>'id')::uuid;member_role=a->'member'->>'role';
   if coalesce(member_role,'') not in ('manager','cashier','waiter') or length(trim(coalesce(a->'member'->>'name',''))) not between 1 and 80 then raise exception 'Personel bilgileri geçersiz.';end if;
