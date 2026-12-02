@@ -51,3 +51,17 @@ Consumes: seçilmiş GitHub deposu ve çalışan veri hizmeti. Produces: doğrul
 - [ ] `npm test` ve `npm run build` çalıştır; çıktıları incele.
 - [ ] İki ayrı oturumla garson siparişi → kasada görünüm → parçalı ödeme → hesabı kapatma akışını doğrula.
 - [ ] Depoya gönder, Actions sonucunu izle; gerçek URL ve varsa kalan kurulum engellerini bildir.
+
+## Uygulama durumu (2026-12-02)
+
+- Task 1: Tamamlandı. Kuruş tamsayıları, fiyat kopyası, parça ödeme ve tekrar işlem kuralları doğrulandı.
+- Task 2: Tamamlandı. Masa, ürün, sipariş, ödeme, üç tema ve telefon için sabit sipariş kısayolu hazır. İki Playwright akışı geçti.
+- Task 3: İstemci ve SQL kurulumu tamamlandı; gerçek PostgreSQL motorunda (PGlite) rol denetimi ve işlem akışları doğrulandı. Kullanıcı yeni Supabase projesini kendisi oluşturmayı ve kurulum rehberini seçti. Canlı Supabase projesi ve iki fiziksel cihaz kabul testi bekliyor.
+- Task 4: Pages iş akışı ve build hazır. GitHub Pages etkinleştirme API'si bağlantı yetkisi nedeniyle 403 döndü; depo sahibi Pages Source alanını GitHub Actions olarak seçmeli. Canlı yayın sonucu ayrıca doğrulanacak.
+
+## Uygulama kararları
+
+- Ayrı temiz klon ve `feat/cafe-web` dalı üzerinde çalışıldı; mevcut kullanıcı çalışması yoktu.
+- Küçük tek kafe için, özel şemada tek JSONB kayıt ve satır kilidi tercih edildi. SQL ve istemci değişiklikleri atomiktir; büyüyen/çok şubeli kullanımda normalleştirme ve sayfalama gerekir.
+- Tarayıcı güncellemeleri yaklaşık üç saniyelik sorgulama ile yapılıyor; WebSocket kurulumu gerekmiyor.
+- Canlı proje bağlanana kadar belirgin etiketli, tarayıcıya özel demo sunuluyor; demo cihazlar arası veri paylaşımı olarak gösterilmiyor.
