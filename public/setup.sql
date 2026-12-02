@@ -16,7 +16,7 @@ alter table private.cafe_state enable row level security;
 alter table private.requests enable row level security;
 revoke all on all tables in schema private from public, anon, authenticated;
 
-create function private.valid_int(v jsonb, minimum integer, maximum integer) returns boolean
+create function private.valid_int(v jsonb, minimum bigint, maximum bigint) returns boolean
 language sql immutable set search_path='' as $$
  select coalesce(jsonb_typeof(v)='number' and v::text ~ '^[0-9]+$' and v::numeric between minimum and maximum,false)
 $$;
@@ -40,16 +40,17 @@ language plpgsql security definer set search_path='' as $$
 declare
  person private.staff; s jsonb; old_request private.requests; typ text:=a->>'type';
  b jsonb; bidx integer; i jsonb; idx integer; p jsonb; pidx integer; x jsonb; new_items jsonb:='[]';
- amount integer; qty integer; total_amount integer; paid_amount integer; stamp text:=to_char(clock_timestamp() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+ amount bigint; qty integer; total_amount bigint; paid_amount bigint; stamp text:=to_char(clock_timestamp() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
  member_id uuid; member_role text;
 begin
- select * into person from private.staff where id=auth.uid();
- if person.id is null then raise exception 'Personel yetkiniz bulunamadı.'; end if;
- if request_id is null or a is null or typ is null then raise exception 'İşlem eksik.'; end if;
- -- A small single-cafe workload: one lock serializes all state-changing transactions.
+ -- Read authorization under the same lock as all staff changes.
  select data into s from private.cafe_state where id=1 for update;
- if typ in ('save_product','set_tables','set_member') and person.role<>'manager' then raise exception 'Bu işlem için yönetici yetkisi gerekiyor.';end if;
- if typ='pay' and person.role='waiter' then raise exception 'Ödeme alma yetkiniz yok.';end if;
+ select * into person from private.staff where id=auth.uid();
+ if person.id is null then raise exception 'Personel yetkiniz bulunamadı.' using errcode='42501'; end if;
+ if request_id is null or a is null or typ is null then raise exception 'İşlem eksik.'; end if;
+ -- One lock serializes all state-changing transactions.
+ if typ in ('save_product','set_tables','set_member') and person.role<>'manager' then raise exception 'Bu işlem için yönetici yetkisi gerekiyor.' using errcode='42501';end if;
+ if typ='pay' and person.role='waiter' then raise exception 'Ödeme alma yetkiniz yok.' using errcode='42501';end if;
  select * into old_request from private.requests where id=request_id;
  if found then
   if old_request.actor<>person.id or old_request.action<>a then raise exception 'İşlem kimliği başka işlemde kullanıldı.';end if;
@@ -74,20 +75,27 @@ begin
  elsif typ in ('pay','change_item') then
   select value,(ordinality-1)::int into b,bidx from jsonb_array_elements(s->'bills') with ordinality where value->>'id'=a->>'billId' and value->>'closedAt' is null;
   if b is null then raise exception 'Hesap kapanmış veya bulunamadı.';end if;
-  select coalesce(sum((value->>'price')::int*(value->>'qty')::int),0) into total_amount from jsonb_array_elements(b->'items');
-  select coalesce(sum((value->>'amount')::int),0) into paid_amount from jsonb_array_elements(b->'payments');
+  select coalesce(sum((value->>'price')::bigint*(value->>'qty')::bigint),0) into total_amount from jsonb_array_elements(b->'items');
+  select coalesce(sum((value->>'amount')::bigint),0) into paid_amount from jsonb_array_elements(b->'payments');
   if typ='pay' then
    if not private.valid_int(a->'amount',1,total_amount-paid_amount) or coalesce(a->>'method','') not in ('cash','card') then raise exception 'Ödeme tutarı kalan hesaptan fazla veya geçersiz.';end if;
-   amount=(a->>'amount')::int;
+   amount=(a->>'amount')::bigint;
    b=jsonb_set(b,'{payments}',(b->'payments')||jsonb_build_array(jsonb_build_object('id',request_id,'amount',amount,'method',a->>'method','at',stamp,'createdBy',person.id)));
    if amount=total_amount-paid_amount then b=jsonb_set(b,'{closedAt}',to_jsonb(stamp));end if;
   else
-   if not private.valid_int(a->'qty',0,99) then raise exception 'Adet 0–99 arasında olmalı.';end if;
    select value,(ordinality-1)::int into i,idx from jsonb_array_elements(b->'items') with ordinality where value->>'id'=a->>'itemId';
    if i is null then raise exception 'Sipariş bulunamadı.';end if;
-   qty=(a->>'qty')::int;
+   if (a ? 'qty') = (a ? 'delta') then raise exception 'Geçersiz adet işlemi.';end if;
+   if a ? 'delta' then
+    if a->'delta' not in ('1'::jsonb,'-1'::jsonb) then raise exception 'Geçersiz adet işlemi.';end if;
+    qty=(i->>'qty')::int+(a->>'delta')::int;
+   else
+    if not private.valid_int(a->'qty',0,99) then raise exception 'Adet 0–99 arasında olmalı.';end if;
+    qty=(a->>'qty')::int;
+   end if;
+   if qty not between 0 and 99 then raise exception 'Adet 0–99 arasında olmalı.';end if;
    if qty<(i->>'qty')::int and person.role='waiter' then raise exception 'Azaltma ve iptal için kasiyer gerekiyor.';end if;
-   total_amount=total_amount+(qty-(i->>'qty')::int)*(i->>'price')::int;
+   total_amount=total_amount+(qty-(i->>'qty')::int)*(i->>'price')::bigint;
    if total_amount<paid_amount then raise exception 'Tahsil edilen tutarın altına düşülemez.';end if;
    b=jsonb_set(b,array['items',idx::text,'qty'],to_jsonb(qty));
    if total_amount=paid_amount then b=jsonb_set(b,'{closedAt}',to_jsonb(stamp));end if;
@@ -95,7 +103,7 @@ begin
   s=jsonb_set(s,array['bills',bidx::text],b);
  elsif typ='save_product' then
   p=a->'product';
-  if coalesce(p->>'id','')='' or length(p->>'id')>100 or length(trim(coalesce(p->>'name',''))) not between 1 and 80 or coalesce(p->>'category','') not in ('Pastalar','Kekler','Kuru Pastalar','Çaylar','Kahveler') or not private.valid_int(p->'price',1,10000000) or jsonb_typeof(p->'active') is distinct from 'boolean' then raise exception 'Ürün bilgilerini kontrol edin.';end if;
+  if coalesce(p->>'id','') !~ '^[a-zA-Z0-9_-]{1,100}$' or length(trim(coalesce(p->>'name',''))) not between 1 and 80 or coalesce(p->>'category','') not in ('Pastalar','Kekler','Kuru Pastalar','Çaylar','Kahveler') or not private.valid_int(p->'price',1,10000000) or jsonb_typeof(p->'active') is distinct from 'boolean' then raise exception 'Ürün bilgilerini kontrol edin.';end if;
   p=jsonb_build_object('id',p->>'id','name',trim(p->>'name'),'category',p->>'category','price',p->'price','active',p->'active','icon',left(coalesce(p->>'icon','coffee'),30));
   select (ordinality-1)::int into pidx from jsonb_array_elements(s->'products') with ordinality where value->>'id'=p->>'id';
   if pidx is null then s=jsonb_set(s,'{products}',(s->'products')||jsonb_build_array(p));else s=jsonb_set(s,array['products',pidx::text],p);end if;

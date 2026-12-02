@@ -24,3 +24,31 @@ test('telefon: sipariş ve kurulum rehberi erişilebilir',async({page})=>{
  await page.getByRole('button',{name:'Ortak sisteme bağlan',exact:true}).click();await expect(page.getByRole('heading',{name:'Ortak sistemi kurun'})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
 });
+
+test('yanıtı kaybolan ödeme, oturum hatasından sonra aynı kimlikle doğrulanır',async({page})=>{
+ const {initialState,applyAction,snapshot}=await import('../src/domain/bill.ts');
+ const user={id:'00000000-0000-0000-0000-000000000011',name:'Kasa',role:'cashier' as const};
+ let state=applyAction(initialState(),{type:'add_order',table:1,items:[{productId:'cay',qty:2}]},user,'seed');
+ const expiry=Math.floor(Date.now()/1000)+86400;
+ const fakeToken=Buffer.from('{}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:user.id,exp:expiry})).toString('base64url')+'.test';
+ await page.addInitScript(({token,expiry,user})=>{
+  localStorage.setItem('trocki-cafe-connection',JSON.stringify({url:'https://cafe-test.supabase.co',key:'sb_publishable_test'}));
+  localStorage.setItem('sb-cafe-test-auth-token',JSON.stringify({access_token:token,refresh_token:'test',expires_at:expiry,expires_in:86400,token_type:'bearer',user:{id:user.id,email:'cashier@example.test'}}));
+ },{token:fakeToken,expiry,user});
+ const requestIds:string[]=[];
+ await page.route('https://cafe-test.supabase.co/rest/v1/rpc/*',async route=>{
+  if(route.request().url().endsWith('cafe_snapshot'))return route.fulfill({json:snapshot(state,user)});
+  const body=route.request().postDataJSON();requestIds.push(body.p_request_id);
+  if(requestIds.length===1){state=applyAction(state,body.p_action,user,body.p_request_id);return route.abort('failed');}
+  if(requestIds.length===2)return route.fulfill({status:401,json:{code:'PGRST301',message:'JWT expired'}});
+  state=applyAction(state,body.p_action,user,body.p_request_id);return route.fulfill({json:snapshot(state,user)});
+ });
+ await page.goto('/');await page.getByRole('button',{name:'Masa 01',exact:false}).click();
+ await page.getByRole('button',{name:'Ödeme Al',exact:false}).click();await page.getByLabel('Ödeme tutarı').fill('20');await page.getByRole('button',{name:'Ödemeyi Kaydet'}).click();
+ const retry=page.getByRole('button',{name:'Tekrar Dene',exact:true});await expect(retry).toBeVisible();await page.keyboard.press('Escape');await retry.click();
+ await expect(retry).toBeVisible();
+ await page.route('https://cafe-test.supabase.co/auth/v1/logout*',route=>route.fulfill({status:204,body:''}));
+ await page.getByRole('button',{name:'Çıkış yap',exact:true}).click();await expect(retry).toHaveCount(0);
+ await page.reload();await expect(retry).toBeVisible();await retry.click();await expect(retry).toHaveCount(0);
+ expect(new Set(requestIds).size).toBe(1);expect(state.bills[0].payments.length).toBe(1);
+});

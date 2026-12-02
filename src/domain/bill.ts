@@ -8,7 +8,7 @@ export interface State { tableCount:number; products:Product[]; bills:Bill[]; re
 export interface View extends Omit<State,'requests'> { staff:Staff; members:Staff[] }
 export type Action =
  | {type:'add_order'; table:number; items:{productId:string;qty:number;note?:string}[]}
- | {type:'change_item'; billId:string; itemId:string; qty:number}
+ | {type:'change_item'; billId:string; itemId:string; qty?:number; delta?:1|-1}
  | {type:'pay';billId:string;amount:number;method:'cash'|'card'}
  | {type:'save_product';product:Product}
  | {type:'set_tables';count:number}
@@ -19,7 +19,7 @@ export function parseMoney(value:string):number {
  const v=value.trim().replace(',','.');
  if(!/^\d+(\.\d{1,2})?$/.test(v)) throw Error('Geçerli bir tutar girin (örnek: 120,50).');
  const [whole,part='']=v.split('.'); const n=Number(whole)*100+Number(part.padEnd(2,'0'));
- if(!Number.isSafeInteger(n)||n>100000000) throw Error('Tutar çok büyük.'); return n;
+ if(!Number.isSafeInteger(n)) throw Error('Tutar çok büyük.'); return n;
 }
 export const total=(bill:Bill)=>bill.items.reduce((s,i)=>s+i.price*i.qty,0);
 export const paid=(bill:Bill)=>bill.payments.reduce((s,p)=>s+p.amount,0);
@@ -49,14 +49,16 @@ export function applyAction(input:State,action:Action,staff:Staff,requestId:stri
    if(!integer(action.amount,1,remainingBalance(b))||!['cash','card'].includes(action.method)) throw Error('Ödeme tutarı kalan hesaptan fazla veya geçersiz.');
    b.payments.push({id:requestId,amount:action.amount,method:action.method,at:now,createdBy:staff.id}); if(!remainingBalance(b)) b.closedAt=now;
   } else {
-   if(!integer(action.qty,0,99)) throw Error('Adet 0–99 arasında olmalı.');
    const i=b.items.find(i=>i.id===action.itemId); if(!i) throw Error('Sipariş bulunamadı.');
-   if(action.qty<i.qty&&staff.role==='waiter') throw Error('Azaltma ve iptal için kasiyer gerekiyor.');
-   i.qty=action.qty; if(remainingBalance(b)<0) throw Error('Tahsil edilen tutarın altına düşülemez.');
+   if((action.qty===undefined)===(action.delta===undefined)||action.delta!==undefined&&![1,-1].includes(action.delta)) throw Error('Geçersiz adet işlemi.');
+   const qty=action.qty??(i.qty+action.delta!);
+   if(!integer(qty,0,99)) throw Error('Adet 0–99 arasında olmalı.');
+   if(qty<i.qty&&staff.role==='waiter') throw Error('Azaltma ve iptal için kasiyer gerekiyor.');
+   i.qty=qty; if(remainingBalance(b)<0) throw Error('Tahsil edilen tutarın altına düşülemez.');
    if(!remainingBalance(b)) b.closedAt=now;
   }
  } else if(action.type==='save_product') {
-  const p=action.product; if(!p.id||!p.name.trim()||p.name.length>80||!categories.includes(p.category)||!integer(p.price,1,10000000)||typeof p.active!=='boolean') throw Error('Ürün bilgilerini kontrol edin.');
+  const p=action.product; if(!/^[a-zA-Z0-9_-]{1,100}$/.test(p.id)||!p.name.trim()||p.name.length>80||!categories.includes(p.category)||!integer(p.price,1,10000000)||typeof p.active!=='boolean') throw Error('Ürün bilgilerini kontrol edin.');
   const index=s.products.findIndex(i=>i.id===p.id); if(index<0) s.products.push(p); else s.products[index]=p;
  } else if(action.type==='set_tables') {
   if(!integer(action.count,1,100)||s.bills.some(b=>!b.closedAt&&b.table>action.count)) throw Error('Masa sayısı 1–100 olmalı; dolu masa kaldırılamaz.');s.tableCount=action.count;

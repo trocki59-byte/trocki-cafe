@@ -31,6 +31,16 @@ test('Postgres: gerçek yetkiler, işlemler ve ödeme bütünlüğü',async()=>{
  await assert.rejects(()=>rpc({type:'set_member',member:{id:manager,name:'Yönetici',role:'waiter'}}),/Son yönetici/);
  await rpc({type:'add_order',table:12,items:[{productId:'cay',qty:1}]});await assert.rejects(()=>rpc({type:'set_tables',count:11}),/Dolu/);
  await user(waiter);const r=await db.query<{v:any}>('select public.cafe_snapshot() v');assert.equal(r.rows[0].v.bills.length,1);assert.equal(r.rows[0].v.members.length,0);
+
+ await user(manager);
+ let extra=await rpc({type:'save_product',product:{id:'expensive',name:'Özel Ürün',category:'Kahveler',price:10000000,active:true,icon:'coffee'}});
+ await assert.rejects(()=>rpc({type:'save_product',product:{id:'bad\" onclick=\"x',name:'Test',category:'Kahveler',price:100,active:true,icon:'coffee'}}));
+ extra=await rpc({type:'add_order',table:2,items:[{productId:'expensive',qty:99},{productId:'expensive',qty:99},{productId:'expensive',qty:99}]});
+ const large=extra.bills.find((b:any)=>b.table===2&&!b.closedAt);
+ extra=await rpc({type:'pay',billId:large.id,amount:2970000000,method:'card'});assert.ok(extra.bills.find((b:any)=>b.id===large.id).closedAt);
+ extra=await rpc({type:'add_order',table:3,items:[{productId:'cay',qty:1}]});const concurrent=extra.bills.find((b:any)=>b.table===3&&!b.closedAt);const itemId=concurrent.items[0].id;
+ await rpc({type:'change_item',billId:concurrent.id,itemId,delta:1});
+ extra=await rpc({type:'change_item',billId:concurrent.id,itemId,delta:1});assert.equal(extra.bills.find((b:any)=>b.id===concurrent.id).items[0].qty,3);
  await db.exec('reset role; set role anon'); await assert.rejects(()=>db.query('select public.cafe_snapshot()'),/permission denied/);
  }finally{await db.close();}
 });

@@ -24,10 +24,11 @@ export class CafeClient {
  async retry():Promise<View>{const p=this.pending;if(!p||p.userId!==this.userId)throw Error('Bekleyen işlem bulunamadı.');return this.perform(p);}
  private async perform(p:Pending):Promise<View>{
   if(!this.supabase){const next=applyAction(this.demo,p.action,{id:'demo',name:'Demo',role:this.demoRole},p.id);localStorage.setItem(DEMO,JSON.stringify(next));this.demo=next;return (await this.load())!;}
-  sessionStorage.setItem(this.pendingKey,JSON.stringify(p));
+  const pendingKey=this.pendingKey;
+  sessionStorage.setItem(pendingKey,JSON.stringify(p));
   const {data,error}=await this.supabase.rpc('cafe_action',{p_action:p.action,p_request_id:p.id});
-  if(error){if(error.code)sessionStorage.removeItem(this.pendingKey);throw Error(error.code?error.message:'Bağlantı kesildi. İşlem sonucu belirsiz; aynı işlem kimliğiyle tekrar deneyin.');}
-  sessionStorage.removeItem(this.pendingKey);return data as View;
+  if(error){if(['P0001','22P02','23503','22003'].includes(error.code))sessionStorage.removeItem(pendingKey);throw Error(error.code?error.message:'Bağlantı kesildi. İşlem sonucu belirsiz; aynı işlem kimliğiyle tekrar deneyin.');}
+  sessionStorage.removeItem(pendingKey);return data as View;
  }
  resetDemo(){this.demo=demoSeed();localStorage.setItem(DEMO,JSON.stringify(this.demo));}
 }

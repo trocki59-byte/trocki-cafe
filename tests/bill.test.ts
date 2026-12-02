@@ -39,3 +39,13 @@ test('para girişi kuruşa tam çevrilir',()=>{
  assert.equal(parseMoney('120,50'),12050); assert.equal(parseMoney('0.29'),29);
  for(const value of ['','1.234','abc','-2','1e3']) assert.throws(()=>parseMoney(value));
 });
+test('iki cihazın adet artırması mevcut değere atomik eklenir',()=>{
+ let s=order();const billId=s.bills[0].id,itemId=s.bills[0].items[0].id;
+ s=applyAction(s,{type:'change_item',billId,itemId,delta:1},waiter,'plus1');
+ s=applyAction(s,{type:'change_item',billId,itemId,delta:1},waiter,'plus2');
+ assert.equal(s.bills[0].items[0].qty,4);
+ assert.throws(()=>applyAction(s,{type:'change_item',billId,itemId,delta:-1},waiter,'minus'));
+});
+test('ürün kimliği HTML içeriği olamaz',()=>{
+ assert.throws(()=>applyAction(initialState(),{type:'save_product',product:{id:'x" onclick="alert(1)',name:'Test',category:'Kahveler',price:100,active:true,icon:'coffee'}},admin,'malicious'));
+});

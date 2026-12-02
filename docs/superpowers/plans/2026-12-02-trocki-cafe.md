@@ -65,3 +65,7 @@ Consumes: seçilmiş GitHub deposu ve çalışan veri hizmeti. Produces: doğrul
 - Küçük tek kafe için, özel şemada tek JSONB kayıt ve satır kilidi tercih edildi. SQL ve istemci değişiklikleri atomiktir; büyüyen/çok şubeli kullanımda normalleştirme ve sayfalama gerekir.
 - Tarayıcı güncellemeleri yaklaşık üç saniyelik sorgulama ile yapılıyor; WebSocket kurulumu gerekmiyor.
 - Canlı proje bağlanana kadar belirgin etiketli, tarayıcıya özel demo sunuluyor; demo cihazlar arası veri paylaşımı olarak gösterilmiyor.
+
+## Son kontrol
+
+Bağımsız inceleme sonrası adet değişimleri sunucuda mevcut değere uygulanan artış/azalış olarak değiştirildi. Bekleyen ödeme kaydı oturum/yetki hatasında korunuyor; çıkış sonrası yeniden deneme gösterilmiyor, aynı kullanıcı döndüğünde aynı UUID kullanılıyor. Personel rolü kayıt kilidi alındıktan sonra okunuyor. Büyük hesap tutarları SQL bigint ile işleniyor. Ürün kimlikleri güvenli karakterlerle sınırlanıyor ve HTML öznitelikleri kaçırılıyor. Son sonuç: 8 Node/PostgreSQL testi, 3 tarayıcı testi ve üretim derlemesi başarılı. Gerçek Supabase projesi ve iki fiziksel cihaz kabul testi henüz yapılmadı.
