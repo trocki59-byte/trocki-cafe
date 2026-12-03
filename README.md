@@ -108,3 +108,11 @@ Servis çalışanı yalnızca bağlantı bilgilendirme sayfasını ve kurulum si
 `public/sw.js` sürümü paketleme sırasında ikon ve worker içeriğinden türetilir; başka uygulamaların önbellekleri silinmez. `public/icons/` dosyaları onaylanan fincan ikonunun kurulum boyutlarıdır.
 
 Genel indirme paketi hazırlanırken `VITE_CAFE_DEMO_BUILD=true` ile Vite derlemesi yapılır; bu paket kişisel kafenin varsayılan proje bağlantısını içermez. Canlı uygulamanın normal derlemesinde bu değişken kullanılmaz. Başka bir tarayıcıdan veya cihazdan giriş yapılınca o cihazın kendi personel oturumu açılır.
+
+## Geniş ürün menüsü
+
+Standart menü 13 kategori ve 105 ürün içerir: poğaçalar, simit/açma, börek, pizza, pastalar, kekler, kuru pastalar, tuzlu ve tatlı kurabiyeler, baklavalar, çaylar, 36 kahve çeşidi, şişe su ve içecekler. `src/domain/catalog.ts` içindeki 89 ek ürünün başlangıç fiyatları işletme sahibinin isteğiyle belirlenmiştir; yönetici Ürünler bölümünden değiştirebilir.
+
+Mevcut kurulumlar için `backend/migrations/20261202_expanded_catalog.sql` kategori doğrulamasını genişletir ve yalnızca eksik ürünleri ekler. Aynı kimlik veya Türkçe büyük/küçük harf eşlemesiyle aynı ad varsa ürün, fiyatı ve satış durumu korunur. Şirket, hesaplar ve ödeme kayıtları sıfırlanmaz. `backend/setup.sql` yeni kurulumlar içindir; mevcut veritabanına tekrar uygulanmaz. Börek ve baklava adlarında fiyatın porsiyon için olduğu belirtilir.
+
+Yeni poğaça, simit, börek, pizza, baklava, kurabiye, su/içecek ve soğuk kahve görselleri temsilî olarak üretilmiştir. İşletmenin gerçek ürün fotoğraflarıyla değiştirilebilir.

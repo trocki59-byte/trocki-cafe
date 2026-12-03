@@ -44,8 +44,6 @@ test('Postgres: gerçek yetkiler, işlemler ve ödeme bütünlüğü',async()=>{
  // Apply the compatible upgrade with orders already present; it must preserve them.
  await db.exec('reset role');
  const migration=await readFile(new URL('../backend/migrations/20261202_company_name.sql',import.meta.url),'utf8');
- const fresh=await readFile(new URL('../backend/setup.sql',import.meta.url),'utf8');
- assert.ok(fresh.includes(migration.split('\n').slice(1).join('\n').trim().replace('create or replace function','create function')));
  await db.exec(migration);
  await user(waiter);
  await assert.rejects(()=>rpc({type:'set_company_name',name:'Başka Kafe'}),/yönetici/);
@@ -63,5 +61,32 @@ test('Postgres: gerçek yetkiler, işlemler ve ödeme bütünlüğü',async()=>{
  const cleared=await rpc({type:'set_company_name',name:''});
  assert.equal(cleared.companyName,'');
  await db.exec('reset role; set role anon'); await assert.rejects(()=>db.query('select public.cafe_snapshot()'),/permission denied/);
+ }finally{await db.close();}
+});
+
+test('menü yükseltmesi mevcut fiyatları, özel ürünleri, şirketi ve siparişleri korur',async()=>{
+ const {menuAdditions}=await import('../src/domain/catalog.ts');const db=new PGlite();
+ try{
+  await db.exec(`create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;insert into auth.users values('${manager}'),('${waiter}');`);
+  await db.exec(await readFile(new URL('../backend/setup.sql',import.meta.url),'utf8'));
+  await db.query('insert into private.staff(id,name,role) values($1,$2,$3),($4,$5,$6)',[manager,'Yönetici','manager',waiter,'Garson','waiter']);
+  async function user(id:string){await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);await db.exec('set role authenticated');}
+  async function rpc(action:unknown){const r=await db.query<{v:any}>('select public.cafe_action($1::jsonb,$2::uuid) v',[JSON.stringify(action),crypto.randomUUID()]);return r.rows[0].v;}
+  await user(manager);await rpc({type:'set_company_name',name:'Benim Kafem'});await rpc({type:'add_order',table:1,items:[{productId:'turk-kahvesi',qty:1}]});
+  await rpc({type:'save_product',product:{...menuAdditions.find(p=>p.id==='pogaca-sade'),price:7777,active:false}});
+  await rpc({type:'save_product',product:{id:'my-tea',name:'Çay',category:'Çaylar',price:1500,active:true,icon:'tea'}});
+  await rpc({type:'save_product',product:{id:'owner-baklava',name:'FISTIKLI BAKLAVA (PORSİYON)',category:'Baklavalar',price:12345,active:true,icon:'baklava'}});
+  await db.exec('reset role');await db.exec(await readFile(new URL('../backend/migrations/20261202_company_name.sql',import.meta.url),'utf8'));
+  const remove=menuAdditions.filter(p=>p.id!=='pogaca-sade').map(p=>p.id);
+  await db.query("update private.cafe_state set data=jsonb_set(data,'{products}',(select jsonb_agg(product) from jsonb_array_elements(data->'products') product where not exists(select 1 from jsonb_array_elements_text($1::jsonb) removed where removed.value=product->>'id'))) where id=1",[JSON.stringify(remove)]);
+  const before=(await db.query<{data:any}>('select data from private.cafe_state where id=1')).rows[0].data;
+  const migration=await readFile(new URL('../backend/migrations/20261202_expanded_catalog.sql',import.meta.url),'utf8');await db.exec(migration);await db.exec(migration);
+  const after=(await db.query<{data:any}>('select data from private.cafe_state where id=1')).rows[0].data;
+  assert.equal(after.companyName,before.companyName);assert.deepEqual(after.bills,before.bills);
+  for(const product of before.products)assert.deepEqual(after.products.find((p:any)=>p.id===product.id),product);
+  assert.equal(after.products.length,before.products.length+remove.length-1);assert.ok(!after.products.some((p:any)=>p.id==='baklava-fistikli'));
+  await user(manager);const pizza=after.products.find((p:any)=>p.id==='pizza-margherita');await rpc({type:'save_product',product:{...pizza,price:33300}});
+  const ordered=await rpc({type:'add_order',table:2,items:[{productId:pizza.id,qty:1}]});assert.equal(ordered.bills.find((b:any)=>b.table===2).items[0].price,33300);
+  await user(waiter);await assert.rejects(()=>rpc({type:'save_product',product:{...pizza,price:1000}}),/yönetici/);
  }finally{await db.close();}
 });

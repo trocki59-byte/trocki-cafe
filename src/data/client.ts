@@ -1,3 +1,4 @@
+import {mergeMenuProducts} from '../domain/catalog.ts';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { applyAction, initialState, snapshot, type Action, type State, type View, type Role } from '../domain/bill.ts';
 import {resolveConnection,type Connection} from './connection.ts';
@@ -10,7 +11,7 @@ export function saveConnection(c:Connection|null){if(c){const u=new URL(c.url);i
 function demoSeed():State {let s=initialState();const who={id:'demo',name:'Demo Yönetici',role:'manager' as const}; for(const [table,items] of [[2,[{productId:'latte',qty:2,note:''}]], [3,[{productId:'turk-kahvesi',qty:2,note:'Az şekerli'},{productId:'cikolatali-pasta',qty:1,note:''}]], [7,[{productId:'cay',qty:3,note:''},{productId:'limonlu-kek',qty:1,note:''}]]] as const) s=applyAction(s,{type:'add_order',table,items:[...items]},who,crypto.randomUUID()); return s;}
 export class CafeClient {
  supabase:SupabaseClient|null; demo:State; demoRole:Role='manager'; userId='demo';
- constructor(){const c=readConnection();this.supabase=c?createClient(c.url,c.key):null;try{this.demo=JSON.parse(localStorage.getItem(DEMO)||'null')||demoSeed();}catch{this.demo=demoSeed();}}
+ constructor(){const c=readConnection();this.supabase=c?createClient(c.url,c.key):null;try{this.demo=JSON.parse(localStorage.getItem(DEMO)||'null')||demoSeed();}catch{this.demo=demoSeed();}this.demo.products=mergeMenuProducts(this.demo.products);}
  get isDemo(){return !this.supabase;}
  get pendingKey(){return `trocki-cafe-pending:${readConnection()?.url||'demo'}:${this.userId}`;}
  get pending():Pending|null {try{return JSON.parse(sessionStorage.getItem(this.pendingKey)||'null');}catch{return null;}}

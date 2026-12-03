@@ -1,3 +1,5 @@
+import {categories,mergeMenuProducts} from './catalog.ts';
+export {categories} from './catalog.ts';
 export type Role = 'manager' | 'cashier' | 'waiter';
 export interface Staff { id:string; name:string; role:Role }
 export interface Product { id:string; name:string; category:string; price:number; active:boolean; icon:string }
@@ -14,7 +16,6 @@ export type Action =
  | {type:'set_tables';count:number}
  | {type:'set_company_name';name:string}
  | {type:'set_member';member:Staff;remove?:boolean};
-export const categories=['Pastalar','Kekler','Kuru Pastalar','Çaylar','Kahveler'];
 export const money=(n:number)=>new Intl.NumberFormat('tr-TR',{style:'currency',currency:'TRY',maximumFractionDigits:2}).format(n/100);
 export function parseMoney(value:string):number {
  const v=value.trim().replace(',','.');
@@ -28,7 +29,7 @@ export const remainingBalance=(bill:Bill)=>total(bill)-paid(bill);
 export function initialState():State {
  const rows:[string,string,string,number,string][]=[
  ['cikolatali-pasta','Çikolatalı Pasta','Pastalar',18000,'cake'],['frambuazli-pasta','Frambuazlı Pasta','Pastalar',17000,'berry'],['san-sebastian','San Sebastian','Pastalar',19000,'cheesecake'],['limonlu-kek','Limonlu Kek','Kekler',9500,'lemon'],['havuc-kek','Havuçlu Cevizli Kek','Kekler',11000,'cake'],['brownie','Brownie','Kekler',12500,'brownie'],['tuzlu-kurabiye','Tuzlu Kurabiye','Kuru Pastalar',6500,'cookie'],['bademli-kurabiye','Bademli Kurabiye','Kuru Pastalar',7500,'cookie'],['cay','Demleme Çay','Çaylar',4000,'tea'],['ada-cayi','Ada Çayı','Çaylar',7000,'herbal'],['ihlamur','Ihlamur','Çaylar',7500,'herbal'],['yesil-cay','Yeşil Çay','Çaylar',6500,'herbal'],['turk-kahvesi','Türk Kahvesi','Kahveler',12000,'coffee'],['latte','Caffè Latte','Kahveler',14000,'latte'],['americano','Americano','Kahveler',11000,'coffee'],['cappuccino','Cappuccino','Kahveler',14000,'latte']];
- return {tableCount:12,products:rows.map(([id,name,category,price,icon])=>({id,name,category,price,icon,active:true})),bills:[],requests:{}};
+ return {tableCount:12,products:mergeMenuProducts(rows.map(([id,name,category,price,icon])=>({id,name,category,price,icon,active:true}))),bills:[],requests:{}};
 }
 const integer=(n:number,min:number,max:number)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 export function snapshot(state:State,staff:Staff):View {return {companyName:state.companyName??'',tableCount:state.tableCount,products:state.products,bills:state.bills.filter(b=>staff.role!=='waiter'||!b.closedAt),staff,members:[]};}

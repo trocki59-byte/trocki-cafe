@@ -109,3 +109,17 @@ test('ortak sistemde şirket adı kasa ve garson oturumlarına ulaşır',async({
   await expect(waiter.getByRole('heading',{name:'Şirket Bilgileri'})).toHaveCount(0);
  } finally {for(const page of contexts)await page.close();}
 });
+
+test('geniş menüde fiyat düzenlenir ve yeni ürünler masaya kaydedilir',async({page})=>{
+ await page.addInitScript(()=>localStorage.setItem('trocki-cafe-connection',JSON.stringify({mode:'demo'})));await page.goto('/');
+ await page.getByRole('button',{name:'Ürünler',exact:true}).click();await page.getByRole('button',{name:'Poğaçalar',exact:true}).click();
+ await page.getByRole('button',{name:'Patatesli Poğaça düzenle',exact:true}).click();await page.getByLabel('Fiyat (₺)',{exact:true}).fill('55');await page.getByRole('button',{name:'Ürünü Kaydet',exact:true}).click();
+ await expect(page.getByText('Değişiklik kaydedildi.',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Masalar',exact:true}).click();await page.getByRole('button',{name:'Masa 01',exact:false}).click();
+ await page.getByRole('button',{name:'Poğaçalar',exact:true}).click();await page.getByRole('button',{name:'Patatesli Poğaça ekle',exact:true}).click();
+ await page.getByRole('button',{name:'Baklavalar',exact:true}).click();await page.getByRole('button',{name:'Fıstıklı Baklava (Porsiyon) ekle',exact:true}).click();
+ await page.getByRole('button',{name:'Su ve İçecekler',exact:true}).click();await page.getByRole('button',{name:'Şişe Su 500 ml ekle',exact:true}).click();
+ await page.getByRole('button',{name:'Siparişi Kaydet',exact:false}).click();await expect(page.getByText('Sipariş kaydedildi.',{exact:true})).toBeVisible();
+ await expect(page.locator('.order-line')).toHaveCount(3);await expect(page.locator('.total-row')).toContainText('300,00');
+ for(const image of await page.locator('.product-image img').all())expect(await image.evaluate(img=>(img as HTMLImageElement).complete&&(img as HTMLImageElement).naturalWidth>0)).toBeTruthy();
+});
