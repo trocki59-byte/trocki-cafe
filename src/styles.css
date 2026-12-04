@@ -18,3 +18,7 @@
 @media(max-width:700px){.top-right{gap:8px}.install-button{padding:7px 9px;gap:4px;min-height:35px}.install-button span{font-size:0}.install-button span:after{content:'Yükle';font-size:12px}.install-card{gap:12px}.install-card-icon{width:39px;height:39px;border-radius:10px}.install-card-icon svg{width:23px}.install-card h2{font-size:17px;line-height:1.5}.install-card p{font-size:13px}.install-card .button{font-size:12px}.topbar .breadcrumb{min-width:0;flex:1}.topbar .breadcrumb>span,.topbar .breadcrumb>strong{display:none}.topbar .business-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.install-instructions p{font-size:14px}.topbar .connection{flex-shrink:0}}
 .login-wrap{min-width:0;grid-template-columns:minmax(0,1fr)}.login-card{width:min(400px,100%);min-width:0;justify-self:center}
 .category-tabs{overflow-x:auto;scrollbar-width:thin;padding-bottom:6px}.product-info>strong{white-space:normal;line-height:1.4;min-height:2.8em;text-overflow:clip}
+
+#product-sales-form{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:12px 0}
+#product-sales-form .field{margin:0;flex:0 1 180px}
+#product-sales-form input{width:100%;min-width:0}
