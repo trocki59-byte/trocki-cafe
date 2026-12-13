@@ -22,3 +22,14 @@ test('kişisel cihazda şifre alanı yok, mevcut personel girişi korunur',async
  await page.getByRole('button',{name:'Şifresiz giriş'}).click();
  await expect(page.locator('input[type=password]')).toHaveCount(0);
 });
+test('şifre sıfırlama yalnızca kayıtlı hesaba bağlantı gönderir',async({page})=>{
+ await page.addInitScript(()=>localStorage.setItem('trocki-cafe-connection',JSON.stringify({url:'https://cafe-recovery-test.supabase.co',key:'sb_publishable_test'})));
+ let email='';
+ await page.route('https://cafe-recovery-test.supabase.co/auth/v1/recover*',route=>{email=route.request().postDataJSON().email;return route.fulfill({json:{}});});
+ await page.goto('/?sifre=1');
+ await expect(page.getByRole('heading',{name:'Yeni şifre belirle'})).toHaveCount(0);
+ await page.getByLabel('E-posta').fill('owner@example.test');
+ await page.getByRole('button',{name:'Şifre Sıfırlama Bağlantısı Gönder'}).click();
+ await expect(page.locator('#login-form [role=status]')).toContainText('şifre sıfırlama bağlantısı gönderildi');
+ expect(email).toBe('owner@example.test');
+});
