@@ -35,6 +35,18 @@ begin
  return s || jsonb_build_object('staff',jsonb_build_object('id',person.id,'name',person.name,'role',person.role),'members',members);
 end $$;
 
+create function private.stock_delta(s jsonb, product_id text, delta integer) returns jsonb
+language plpgsql immutable set search_path='' as $$
+declare p jsonb; pidx integer; next_stock bigint;
+begin
+ select value,(ordinality-1)::int into p,pidx from jsonb_array_elements(s->'products') with ordinality where value->>'id'=product_id;
+ if pidx is null or p->>'stock' is null then return s;end if;
+ next_stock=(p->>'stock')::bigint+delta;
+ if next_stock<0 then raise exception '%: Yetersiz stok.',p->>'name';end if;
+ if next_stock>1000000 then raise exception 'Stok üst sınırı aşıldı.';end if;
+ return jsonb_set(s,array['products',pidx::text,'stock'],to_jsonb(next_stock));
+end $$;
+
 create function private.mutate(a jsonb, request_id uuid) returns jsonb
 language plpgsql security definer set search_path='' as $$
 declare
@@ -49,7 +61,7 @@ begin
  if person.id is null then raise exception 'Personel yetkiniz bulunamadı.' using errcode='42501'; end if;
  if request_id is null or a is null or typ is null then raise exception 'İşlem eksik.'; end if;
  -- One lock serializes all state-changing transactions.
- if typ in ('save_product','set_tables','set_member','set_company_name') and person.role<>'manager' then raise exception 'Bu işlem için yönetici yetkisi gerekiyor.' using errcode='42501';end if;
+ if typ in ('save_product','set_stock','set_tables','set_member','set_company_name') and person.role<>'manager' then raise exception 'Bu işlem için yönetici yetkisi gerekiyor.' using errcode='42501';end if;
  if typ='pay' and person.role='waiter' then raise exception 'Ödeme alma yetkiniz yok.' using errcode='42501';end if;
  select * into old_request from private.requests where id=request_id;
  if found then
@@ -62,6 +74,7 @@ begin
   for x in select value from jsonb_array_elements(a->'items') loop
    select value into p from jsonb_array_elements(s->'products') where value->>'id'=x->>'productId' and (value->>'active')::boolean;
    if p is null or not private.valid_int(x->'qty',1,99) or length(coalesce(x->>'note',''))>300 then raise exception 'Ürün, adet veya not geçersiz.';end if;
+   s=private.stock_delta(s,p->>'id',-(x->>'qty')::int);
    new_items=new_items||jsonb_build_array(jsonb_build_object('id',gen_random_uuid(),'productId',p->>'id','name',p->>'name','price',p->'price','qty',x->'qty','note',trim(coalesce(x->>'note','')),'createdBy',person.id));
   end loop;
   select value, (ordinality-1)::int into b,bidx from jsonb_array_elements(s->'bills') with ordinality where value->>'closedAt' is null and value->'table'=a->'table';
@@ -97,6 +110,7 @@ begin
    if qty<(i->>'qty')::int and person.role='waiter' then raise exception 'Azaltma ve iptal için kasiyer gerekiyor.';end if;
    total_amount=total_amount+(qty-(i->>'qty')::int)*(i->>'price')::bigint;
    if total_amount<paid_amount then raise exception 'Tahsil edilen tutarın altına düşülemez.';end if;
+   s=private.stock_delta(s,i->>'productId',(i->>'qty')::int-qty);
    b=jsonb_set(b,array['items',idx::text,'qty'],to_jsonb(qty));
    if total_amount=paid_amount then b=jsonb_set(b,'{closedAt}',to_jsonb(stamp));end if;
   end if;
@@ -106,7 +120,20 @@ begin
   if coalesce(p->>'id','') !~ '^[a-zA-Z0-9_-]{1,100}$' or length(trim(coalesce(p->>'name',''))) not between 1 and 80 or coalesce(p->>'category','') not in ('Poğaçalar','Simit ve Açma','Börekler','Pizzalar','Pastalar','Kekler','Kuru Pastalar','Tuzlu Kurabiyeler','Tatlı Kurabiyeler','Baklavalar','Çaylar','Kahveler','Su ve İçecekler') or not private.valid_int(p->'price',1,10000000) or jsonb_typeof(p->'active') is distinct from 'boolean' then raise exception 'Ürün bilgilerini kontrol edin.';end if;
   p=jsonb_build_object('id',p->>'id','name',trim(p->>'name'),'category',p->>'category','price',p->'price','active',p->'active','icon',left(coalesce(p->>'icon','coffee'),30));
   select (ordinality-1)::int into pidx from jsonb_array_elements(s->'products') with ordinality where value->>'id'=p->>'id';
-  if pidx is null then s=jsonb_set(s,'{products}',(s->'products')||jsonb_build_array(p));else s=jsonb_set(s,array['products',pidx::text],p);end if;
+  if pidx is null then s=jsonb_set(s,'{products}',(s->'products')||jsonb_build_array(p));
+  else
+   x=(s->'products'->pidx);
+   if x ? 'stock' then p=p||jsonb_build_object('stock',x->'stock');end if;
+   s=jsonb_set(s,array['products',pidx::text],p);
+  end if;
+ elsif typ='set_stock' then
+  select value,(ordinality-1)::int into p,pidx from jsonb_array_elements(s->'products') with ordinality where value->>'id'=a->>'productId';
+  if pidx is null then raise exception 'Ürün bulunamadı.';end if;
+  if not (a ? 'quantity' and a ? 'expected') or
+   not (a->'quantity'='null'::jsonb or private.valid_int(a->'quantity',0,1000000)) or
+   not (a->'expected'='null'::jsonb or private.valid_int(a->'expected',0,1000000)) then raise exception 'Stok 0–1.000.000 arasında tam sayı olmalıdır.';end if;
+  if coalesce(p->'stock','null'::jsonb) is distinct from a->'expected' then raise exception 'Stok başka cihazda değişti. Ürünü yeniden açıp sayımı güncelleyin.';end if;
+  s=jsonb_set(s,array['products',pidx::text,'stock'],a->'quantity');
  elsif typ='set_tables' then
   if not private.valid_int(a->'count',1,100) then raise exception 'Masa sayısı 1–100 olmalı.';end if;
   if exists(select 1 from jsonb_array_elements(s->'bills') where value->>'closedAt' is null and (value->>'table')::int>(a->>'count')::int) then raise exception 'Dolu masa kaldırılamaz.';end if;

@@ -22,3 +22,6 @@
 #product-sales-form{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:12px 0}
 #product-sales-form .field{margin:0;flex:0 1 180px}
 #product-sales-form input{width:100%;min-width:0}
+
+/* Product stock stays visible in both catalogue and order views. */
+.stock-badge{display:block;font-size:11px;font-weight:650;color:var(--green);margin:0 0 6px;line-height:1.35;overflow-wrap:anywhere}.stock-badge.stock-unset{color:var(--muted);font-weight:400}.stock-badge.stock-low{color:#b06a16}.stock-badge.stock-empty{color:#b84635}.product-card:disabled{cursor:default}.product-card:disabled .product-add{opacity:.45}

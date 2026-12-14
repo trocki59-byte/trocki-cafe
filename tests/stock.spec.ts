@@ -1,0 +1,23 @@
+import {test,expect} from '@playwright/test';
+test('telefon: stok sayımı, satıldığında azalma ve tükenen ürünü engelleme',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await page.addInitScript(()=>localStorage.setItem('trocki-cafe-connection',JSON.stringify({mode:'demo'})));
+ await page.goto('/');
+ await page.getByRole('button',{name:'Ürünler',exact:true}).click();
+ const item=page.getByRole('button',{name:'Türk Kahvesi düzenle',exact:true});
+ await expect(item).toContainText('Stok girilmedi');
+ await item.click();
+ await page.getByRole('button',{name:'Stok Düzenle',exact:true}).click();
+ await page.getByLabel('Stoktaki adet').fill('1');
+ await page.getByRole('button',{name:'Stoku Kaydet',exact:true}).click();
+ await expect(item).toContainText('Stok: 1 adet');
+ await page.getByRole('button',{name:'Masalar',exact:true}).click();
+ await page.getByRole('button',{name:'Masa 01',exact:false}).click();
+ const sale=page.getByRole('button',{name:'Türk Kahvesi ekle',exact:true});
+ await sale.click();
+ await page.getByRole('button',{name:'Siparişi Kaydet',exact:false}).click();
+ await expect(sale).toContainText('Stok: Tükendi');
+ await expect(sale).toBeDisabled();
+ await page.getByRole('button',{name:'Türk Kahvesi azalt',exact:true}).click();
+ await expect(sale).toContainText('Stok: 1 adet');
+});
