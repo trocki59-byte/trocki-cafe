@@ -55,7 +55,7 @@ function companyLogoSource(){
  const key=companyLogoKey();
  if(key)return companyLogoCache?.key===key?companyLogoCache.src:'';
  if(!business||view?.companyLogoVersion==='none')return '';
- return view?.companyName?.trim().normalize('NFKC').toLocaleLowerCase('tr').replace(/é/g,'e')==='mola cafe'?import.meta.env.BASE_URL+'images/mola-cafe-emblem-photo.jpg':'';
+ return view?.companyName?.trim().normalize('NFKC').toLocaleLowerCase('tr').replace(/é/g,'e')==='mola cafe'?import.meta.env.BASE_URL+'images/mola-cafe-kahve-fincani.jpg':'';
 }
 function companyLogoImage(src:string){return src?`<img src="${e(src)}" alt="${e(view?.companyName||'Şirket')} amblemi"/>`:'';}
 function companyEmblem(){

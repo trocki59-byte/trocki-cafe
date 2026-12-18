@@ -9,7 +9,7 @@ for(const companyName of ['Mola Cafe','Başka Kafe'])test(`ana sayfa amblemi: ${
  await expect(page.getByRole('heading',{name:'Masalar',exact:true})).toBeVisible();
  const logo=page.getByRole('img',{name:'Mola Cafe amblemi',exact:true});
  if(companyName==='Mola Cafe'){
-  await expect(logo).toHaveAttribute('src',/mola-cafe-emblem-photo\.jpg$/);
+  await expect(logo).toHaveAttribute('src',/mola-cafe-kahve-fincani\.jpg$/);
   await expect(logo).toBeVisible();
   await expect.poll(()=>logo.evaluate((node:HTMLImageElement)=>node.naturalWidth)).toBeGreaterThan(0);
   expect((await logo.boundingBox())!.y).toBeLessThan((await page.getByRole('heading',{name:'Masalar',exact:true}).boundingBox())!.y);
