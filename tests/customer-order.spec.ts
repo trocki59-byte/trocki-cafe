@@ -1,0 +1,55 @@
+import {test,expect} from '@playwright/test';
+const start='http://127.0.0.1:3011/trocki-cafe/isletme/';
+const key='a'.repeat(64);
+const product={id:'cay',name:'Demleme Çay',price:4000,category:'Çaylar',active:true,icon:'tea'};
+const manager={id:'11111111-1111-4111-8111-111111111111',name:'Test Yönetici',role:'manager'};
+test('on a phone the guest uses one QR, sends an order and sees its acknowledgement',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await page.addInitScript(()=>localStorage.setItem('trocki-cafe-company-device-v1','staff-token-must-not-be-used'));
+ let staffRequests=0,submitted=0;
+ await page.route('**/rest/v1/rpc/cafe2_snapshot',r=>{staffRequests++;return r.abort();});
+ await page.route('**/rest/v1/rpc/cafe2_guest_menu',r=>r.fulfill({json:{name:'Deneme Kafe',table:3,products:[{...product,available:true}]}}));
+ await page.route('**/rest/v1/rpc/cafe2_guest_submit',r=>{
+  const args=r.request().postDataJSON();submitted++;
+  expect(args.p_key).toBe(key);expect(args.p_total).toBe(4000);
+  expect(args.p_items).toEqual([{productId:'cay',qty:1}]);
+  return r.fulfill({json:'waiting'});
+ });
+ await page.route('**/rest/v1/rpc/cafe2_guest_status',r=>r.fulfill({json:'accepted'}));
+ await page.goto(start+'?musteri=1#masa='+key);
+ await expect(page.getByRole('heading',{name:'Deneme Kafe'})).toBeVisible();
+ await expect(page.getByText(/Masa 3 · Menüden/)).toBeVisible();
+ await page.getByRole('button',{name:'Sepete Ekle'}).click();
+ await page.getByRole('button',{name:'Siparişi Gönder'}).click();
+ await expect(page.getByRole('heading',{name:'Sipariş kasaya ulaştı'})).toBeVisible();
+ await page.getByRole('button',{name:'Durumu Yenile'}).click();
+ await expect(page.getByRole('heading',{name:'Siparişiniz alındı'})).toBeVisible();
+ expect(staffRequests).toBe(0);expect(submitted).toBe(1);
+});
+
+test('manager can open the selected table QR; cashier can approve its order',async({page})=>{
+ const order={id:'11111111-1111-4111-8111-111111111112',table:3,total:4000,items:[{name:product.name,qty:1,note:''}],createdAt:new Date().toISOString()};
+ let pending=true;
+ await page.addInitScript(()=>localStorage.setItem('trocki-cafe-company-device-v1','test-staff'));
+ await page.route('**/rest/v1/rpc/cafe2_snapshot',r=>r.fulfill({json:{companyName:'Deneme Kafe',staff:manager,bills:[],tableCount:12,products:[product],members:[manager],staffNames:{}}}));
+ await page.route('**/rest/v1/rpc/cafe2_staff_avatars',r=>r.fulfill({json:{}}));
+ await page.route('**/rest/v1/rpc/cafe2_guest_queue',r=>r.fulfill({json:pending?[order]:[]}));
+ await page.route('**/rest/v1/rpc/cafe2_guest_qr',r=>{
+  expect(r.request().postDataJSON().p_table).toBe(3);
+  return r.fulfill({json:key});
+ });
+ await page.route('**/rest/v1/rpc/cafe2_guest_decide',r=>{
+  expect(r.request().postDataJSON().p_id).toBe(order.id);
+  expect(r.request().postDataJSON().p_accept).toBe(true);
+  pending=false;return r.fulfill({json:'accepted'});
+ });
+ await page.goto(start);
+ await page.getByRole('button',{name:'Masa QR Menüsü'}).click();
+ await expect(page.getByRole('img',{name:'Masa 3 sipariş QR kodu'})).toBeVisible();
+ await expect(page.getByRole('link',{name:'Menüyü Aç'})).toHaveAttribute('href',start+'?musteri=1#masa='+key);
+ await page.getByRole('button',{name:'Pencereyi kapat'}).click();
+ const card=page.locator('[data-guest-pending]').getByRole('button',{name:'Adisyona Ekle'});
+ await card.click();
+ await expect(page.locator('#toast')).toContainText('QR siparişi adisyona eklendi.');
+ await expect(page.locator('[data-guest-pending]')).toBeHidden();
+});

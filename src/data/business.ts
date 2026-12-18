@@ -1,3 +1,4 @@
+import type {GuestOrder,GuestOrderStatus} from './guest.ts';
 import {CafeClient,type Pending} from './client.ts';
 import {deployedConnection} from './deployment.ts';
 import type {Action,View,StaffProfile} from '../domain/bill.ts';
@@ -87,6 +88,9 @@ export class BusinessClient extends CafeClient {
   this.activateCashier(token,state);
  }
  deleteStaff(id:string){return this.request<View>('cafe2_delete_staff',{p_token:this.token,p_member:id});}
+ guestTableCode(table:number,rotate=false){return this.request<string>('cafe2_guest_qr',{p_token:this.token,p_table:table,p_rotate:rotate});}
+ readGuestQueue(){return this.request<GuestOrder[]>('cafe2_guest_queue',{p_token:this.token});}
+ decideGuestOrder(id:string,accept:boolean){return this.request<GuestOrderStatus>('cafe2_guest_decide',{p_token:this.token,p_id:id,p_accept:accept});}
  readCompanyLogo(){return this.request<string>('cafe2_company_logo',{p_token:this.token});}
  readStaffAvatars(ids:string[]){return this.request<Record<string,string>>('cafe2_staff_avatars',{p_token:this.token,p_members:ids});}
  readStaffProfile(id:string){return this.request<StaffProfile>('cafe2_read_profile',{p_token:this.token,p_member:id});}

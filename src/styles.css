@@ -67,3 +67,13 @@ dialog.staff-photo-dialog{box-sizing:border-box;width:min(calc(100% - 24px),540p
 .terminal-cashier-row .avatar{width:54px;height:54px;flex:none}
 .terminal-cashier-row>[data-action^="switch-cashier:"]{flex:1;justify-content:flex-start;text-align:left}
 @media(max-width:700px){.staff-terminal-identity .avatar{width:44px;height:44px}.terminal-cashier-row .avatar{width:48px;height:48px}}
+
+.guest-pending[hidden],.guest-queue-button [hidden]{display:none}
+.guest-inbox{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
+.guest-inbox-card{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--pale)}
+.guest-inbox-card h3,.guest-inbox-card ul{margin:0 0 8px}
+.guest-inbox-card li{overflow-wrap:anywhere}
+.guest-qr-print{text-align:center}
+.guest-qr-print img{display:block;width:min(100%,300px);height:auto;margin:8px auto;background:#fff}
+@media(max-width:700px){.guest-queue-button{font-size:11px;padding:7px}.top-right:has(.guest-queue-button) .connection{display:none}}
+@media print{body:has(.guest-qr-print){background:#fff;color:#000}body:has(.guest-qr-print) #app,body:has(.guest-qr-print) #toast,dialog:has(.guest-qr-print)>:not(.guest-qr-print){display:none!important}dialog:has(.guest-qr-print){position:static;width:100%;max-width:none;border:0;box-shadow:none;background:#fff;color:#000}dialog:has(.guest-qr-print)::backdrop{display:none}}
