@@ -38,3 +38,10 @@ dialog.staff-photo-dialog{box-sizing:border-box;width:min(calc(100% - 24px),540p
 .staff-photo-dialog-header h2{margin:0;font-size:1.1rem;overflow-wrap:anywhere}
 .staff-photo-dialog-header button{flex:none}
 .staff-photo-dialog>img{display:block;width:100%;height:auto;max-height:min(63dvh,500px);object-fit:contain;border-radius:10px}
+
+.mola-cafe-frame{display:flex;align-items:center;justify-content:center;padding:12px;margin:0 0 18px;background:var(--surface);border:1px solid #aa864e;border-radius:14px;max-width:100%}
+.mola-cafe-frame img{display:block;width:min(100%,390px);height:auto}
+.mola-cafe-frame[hidden],.company-logo-preview[hidden]{display:none}
+.mola-cafe-frame img{max-height:136px;object-fit:contain}
+.company-logo-preview{width:min(100%,240px);padding:8px;margin:12px 0;border:1px solid #aa864e;border-radius:10px}
+.company-logo-preview img{display:block;max-width:100%;max-height:90px;object-fit:contain;margin:auto}

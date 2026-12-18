@@ -7,8 +7,8 @@ function actor(id:string,recorded:string|undefined,directory:NameMap){
  return {id:id||'unknown',name:recorded?.trim()||(Object.hasOwn(directory,id)?directory[id]:'')||'Personel adı kayıtlı değil'};
 }
 export function detailedStaffReport(bills:readonly Bill[], date:string,directory:NameMap={}){
- const sold=bills.filter(b=>b.closedAt&&businessDate(b.closedAt)===date).flatMap(b=>b.items.filter(x=>x.qty>0).map(x=>({...x,at:b.closedAt!,table:b.table,billId:b.id,actor:actor(x.createdBy,x.createdByName,directory),total:x.qty*x.price}))).sort((a,b)=>desc(a.at,b.at)||a.table-b.table);
- const payments=bills.flatMap(b=>b.payments.filter(x=>businessDate(x.at)===date).map(x=>({...x,table:b.table,billId:b.id,actor:actor(x.createdBy,x.createdByName,directory)}))).sort((a,b)=>desc(a.at,b.at)||a.table-b.table);
+ const sold=bills.filter(b=>b.closedAt&&businessDate(b.closedAt)===date).flatMap(b=>b.items.filter(x=>x.qty>0).map(x=>({...x,at:b.closedAt!,table:b.table,billId:b.id,actor:actor(x.createdBy,x.createdByName,directory),total:x.qty*x.price}))).sort((a,b)=>desc(a.at,b.at)||(a.table??0)-(b.table??0));
+ const payments=bills.flatMap(b=>b.payments.filter(x=>businessDate(x.at)===date).map(x=>({...x,table:b.table,billId:b.id,actor:actor(x.createdBy,x.createdByName,directory)}))).sort((a,b)=>desc(a.at,b.at)||(a.table??0)-(b.table??0));
  const sellers=new Map<string,{name:string;quantity:number;amount:number;bills:Set<string>;rows:typeof sold}>();
  const cashiers=new Map<string,{name:string;cash:number;card:number;total:number;count:number}>();
  for(const row of sold){

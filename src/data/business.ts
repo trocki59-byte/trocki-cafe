@@ -25,12 +25,13 @@ export class BusinessClient extends CafeClient {
   try{const state=await this.request<View>('cafe2_snapshot',{p_token:this.token});this.userId=state.staff.id;return state;}
   catch(err){if((err as {code?:string}).code==='42501'){localStorage.removeItem(sessionKey);return null;}throw err;}
  }
- async create(code:string,info:CompanyInfo,name:string,staff:SetupStaff[]){
-  const token=await this.request<string>('cafe2_setup',{p_license:code,p_info:info,p_manager:name,p_staff:staff});
+ async create(code:string,info:CompanyInfo,name:string,staff:SetupStaff[],logo?:string){
+  const token=await this.request<string>(logo?'cafe2_setup_with_logo':'cafe2_setup',{p_license:code,p_info:info,p_manager:name,p_staff:staff,...(logo?{p_logo:logo}:{})});
   localStorage.setItem(sessionKey,token);
  }
  async join(code:string){const token=await this.request<string>('cafe2_join',{p_code:code});localStorage.setItem(sessionKey,token);}
  deleteStaff(id:string){return this.request<View>('cafe2_delete_staff',{p_token:this.token,p_member:id});}
+ readCompanyLogo(){return this.request<string>('cafe2_company_logo',{p_token:this.token});}
  readStaffAvatars(ids:string[]){return this.request<Record<string,string>>('cafe2_staff_avatars',{p_token:this.token,p_members:ids});}
  readStaffProfile(id:string){return this.request<StaffProfile>('cafe2_read_profile',{p_token:this.token,p_member:id});}
  seedMenu(){return this.request<View>('cafe2_seed_menu',{p_token:this.token});}
@@ -51,7 +52,7 @@ export class BusinessClient extends CafeClient {
  async retry():Promise<View>{const p=this.pending;if(!p||p.userId!==this.userId)throw new Error('Bekleyen işlem bulunamadı.');return this.companyAction(p);}
  private async companyAction(p:Pending):Promise<View>{
   const key=this.pendingKey;sessionStorage.setItem(key,JSON.stringify(p));
-  try{const s=await this.request<View>('cafe2_action',{p_token:this.token,a:p.action,request_id:p.id});sessionStorage.removeItem(key);return s;}
-  catch(err){if(['P0001','22P02','23503','22003','22023','42501','23514'].includes((err as {code?:string}).code||''))sessionStorage.removeItem(key);throw err;}
+  try{const s=await this.request<View>(p.action.type==='counter_sale'?'cafe2_counter_sale':p.action.type==='set_company_details'&&p.action.logo!==undefined?'cafe2_update_company_logo':'cafe2_action',{p_token:this.token,a:p.action,request_id:p.id});sessionStorage.removeItem(key);return s;}
+  catch(err){if(['P0001','22P02','23503','22003','22023','42501','23514','PGRST202'].includes((err as {code?:string}).code||''))sessionStorage.removeItem(key);throw err;}
  }
 }

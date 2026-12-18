@@ -6,18 +6,19 @@ export interface StaffProfile { address:string; phone:string; email:string; phot
 export interface Product { id:string; name:string; category:string; price:number; active:boolean; icon:string; stock?:number|null }
 export interface Item { id:string; productId:string; name:string; price:number; qty:number; note:string; createdBy:string; createdByName?:string }
 export interface Payment { id:string; amount:number; method:'cash'|'card'; at:string; createdBy:string; createdByName?:string }
-export interface Bill { id:string; table:number; items:Item[]; payments:Payment[]; openedAt:string; closedAt:string|null }
+export interface Bill { id:string; table:number|null; items:Item[]; payments:Payment[]; openedAt:string; closedAt:string|null }
 export interface State { companyName?:string; tableCount:number; products:Product[]; bills:Bill[]; requests:Record<string,string> }
-export interface View extends Omit<State,'requests'> { staff:Staff; members:Staff[]; staffNames?:Record<string,string> }
+export interface View extends Omit<State,'requests'> { staff:Staff; members:Staff[]; staffNames?:Record<string,string>; companyLogoVersion?:string }
 export type Action =
  | {type:'add_order'; table:number; items:{productId:string;qty:number;note?:string}[]}
+ | {type:'counter_sale';items:{productId:string;qty:number;note?:string}[];method:'cash'|'card';expectedTotal:number}
  | {type:'change_item'; billId:string; itemId:string; qty?:number; delta?:1|-1}
  | {type:'pay';billId:string;amount:number;method:'cash'|'card'}
  | {type:'save_product';product:Product}
  | {type:'set_stock';productId:string;quantity:number|null;expected:number|null}
  | {type:'set_tables';count:number}
  | {type:'set_company_name';name:string}
- | {type:'set_company_details';info:{name:string;address:string;phone:string;email:string;taxOffice:string;taxNumber:string}}
+ | {type:'set_company_details';logo?:string;info:{name:string;address:string;phone:string;email:string;taxOffice:string;taxNumber:string}}
  | {type:'set_member';member:Staff;remove?:boolean;profile?:StaffProfile};
 export const money=(n:number)=>new Intl.NumberFormat('tr-TR',{style:'currency',currency:'TRY',maximumFractionDigits:2}).format(n/100);
 export function parseMoney(value:string):number {
@@ -45,6 +46,7 @@ function adjustStock(product:Product|undefined,delta:number){
 }
 export function snapshot(state:State,staff:Staff):View {return {companyName:state.companyName??'',tableCount:state.tableCount,products:state.products,bills:state.bills.filter(b=>staff.role!=='waiter'||!b.closedAt).map(b=>({...b,items:b.items.map(i=>({...i,createdByName:i.createdByName||(i.createdBy===staff.id?staff.name:undefined)}))})),staff,members:[]};}
 export function applyAction(input:State,action:Action,staff:Staff,requestId:string):State {
+ if(action.type==='counter_sale')throw Error('Tezgâh satışı işletme bağlantısı gerektirir.');
  if(!['manager','cashier','waiter'].includes(staff.role)) throw Error('Yetkiniz yok.');
  const signature=JSON.stringify({action,user:staff.id});
  if(input.requests[requestId]) {if(input.requests[requestId]!==signature) throw Error('İşlem kimliği başka bir işlemde kullanıldı.'); return input;}
@@ -81,7 +83,7 @@ export function applyAction(input:State,action:Action,staff:Staff,requestId:stri
   if((p.stock??null)!==action.expected)throw Error('Stok başka cihazda değişti. Ürünü yeniden açıp sayımı güncelleyin.');
   p.stock=action.quantity;
  } else if(action.type==='set_tables') {
-  if(!integer(action.count,1,100)||s.bills.some(b=>!b.closedAt&&b.table>action.count)) throw Error('Masa sayısı 1–100 olmalı; dolu masa kaldırılamaz.');s.tableCount=action.count;
+  if(!integer(action.count,1,100)||s.bills.some(b=>!b.closedAt&&b.table!==null&&b.table>action.count)) throw Error('Masa sayısı 1–100 olmalı; dolu masa kaldırılamaz.');s.tableCount=action.count;
  } else if(action.type==='set_company_name') {
   if(typeof action.name!=='string'||/[\p{Cc}]/u.test(action.name)) throw Error('Şirket adı geçersiz.');
   const name=action.name.trim();
