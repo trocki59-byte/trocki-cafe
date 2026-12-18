@@ -1,4 +1,5 @@
 import './styles.css';
+import {detailedStaffReport} from './domain/staff-reports.ts';
 import {makeDeviceQr,readDeviceQr} from './pwa/device-qr.ts';
 import {categoryIcon} from './domain/catalog.ts';
 import {isInstalled,requestInstallation,registerInstallation} from './pwa/install.ts';
@@ -43,21 +44,40 @@ function productSalesReport(today:string){
  const units=rows.reduce((s,row)=>s+row.qty,0);
  return `<section class="surface" aria-labelledby="product-sales-title"><h2 id="product-sales-title">Ürün Satışları</h2>
  <p class="muted">Seçilen tarihte kapanan hesaplar sayılır. Açık hesaplar ve iptal edilen ürünler dahil değildir.</p>
- <form id="product-sales-form"><label class="field">Satış tarihi<input type="date" name="date" value="${e(date)}" max="${today}" required/></label>
- <button class="button secondary" type="submit">Göster</button></form>
  <p class="muted"><strong>${quantity.format(units)} adet</strong> · ${quantity.format(rows.length)} farklı ürün</p>
  <div class="data-table"><table><thead><tr><th scope="col">Ürün</th><th scope="col">Satılan Adet</th></tr></thead><tbody>${rows.map(row=>`<tr><td>${e(row.name)}</td><td><strong>${quantity.format(row.qty)}</strong></td></tr>`).join('')||'<tr><td colspan="2" class="empty-state">Bu tarihte ürün satışı yok.</td></tr>'}</tbody></table></div></section>`;
 }
-function staffSalesReport(today:string){
- const date=salesDate||today;
- const sold=view!.bills.filter(b=>b.closedAt&&businessDate(new Date(b.closedAt))===date).flatMap(b=>b.items.filter(i=>i.qty>0));
- const groups=new Map<string,{name:string;orders:number;units:number;revenue:number}>();
- for(const item of sold){const id=item.createdBy||'unknown';const row=groups.get(id)||{name:item.createdByName||'Eski personel',orders:0,units:0,revenue:0};row.orders++;row.units+=item.qty;row.revenue+=item.price*item.qty;groups.set(id,row);}
- const rows=[...groups.values()].sort((a,b)=>b.revenue-a.revenue);
- const units=rows.reduce((s,r)=>s+r.units,0),revenue=rows.reduce((s,r)=>s+r.revenue,0);
- return `<section class="surface"><h2>Garson Bazında Satışlar</h2><p class="muted">Seçilen tarihte kapanan hesaplara eklenen siparişler, siparişi kaydeden personele yazılır. Geçmiş satışlar personel pasife alınsa da korunur.</p><p class="muted"><strong>${money(revenue)}</strong> toplam satış · ${units} adet</p><div class="data-table"><table><thead><tr><th>Garson / Personel</th><th>Sipariş satırı</th><th>Adet</th><th>Satış tutarı</th></tr></thead><tbody>${rows.map(r=>`<tr><td><strong>${e(r.name)}</strong></td><td>${r.orders}</td><td>${r.units}</td><td><strong>${money(r.revenue)}</strong></td></tr>`).join('')||'<tr><td colspan="4" class="empty-state">Seçilen tarihte personele yazılmış kapanmış satış yok.</td></tr>'}</tbody></table></div></section>`;
+
+const staffReportTime=new Intl.DateTimeFormat('tr-TR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Istanbul'});
+type DetailedReport=ReturnType<typeof detailedStaffReport>;
+function staffSalesReport(rows:DetailedReport['sales']){
+ const units=rows.reduce((sum,r)=>sum+r.quantity,0), amount=rows.reduce((sum,r)=>sum+r.amount,0);
+ return `<section class="surface" id="staff-sales"><h2>Garson Bazında Satışlar</h2><p class="muted">Seçilen gün kapanan hesaplar, siparişi giren personele yazılır. Ayrıntıları görmek için personelin adına tıkla.</p>
+ <p><strong>${money(amount)}</strong> toplam satış · ${units} adet</p>
+ ${rows.map(r=>`<details class="surface"><summary><strong>${e(r.name)}</strong> · ${r.bills} hesap · ${r.quantity} adet · <strong>${money(r.amount)}</strong></summary><div class="data-table">
+ <table><thead><tr><th scope="col">Kapanış</th><th scope="col">Masa</th><th scope="col">Ürün</th><th scope="col">Adet</th><th scope="col">Birim fiyat</th><th scope="col">Tutar</th></tr></thead>
+ <tbody>${r.rows.map(x=>`<tr><td>${staffReportTime.format(new Date(x.at))}</td><td>Masa ${x.table}</td><td>${e(x.name)}</td><td>${x.qty}</td><td>${money(x.price)}</td><td><strong>${money(x.total)}</strong></td></tr>`).join('')}</tbody></table></div></details>`).join('')||'<p class="muted">Bu tarihte kapanmış satış yok.</p>'}</section>`;
 }
-function reports(){const date=businessDate(new Date());const payments=view!.bills.flatMap(b=>b.payments.map(p=>({...p,table:b.table}))).filter(p=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Istanbul'}).format(new Date(p.at))===date);const cash=payments.filter(p=>p.method==='cash').reduce((s,p)=>s+p.amount,0);const card=payments.filter(p=>p.method==='card').reduce((s,p)=>s+p.amount,0);return `${heading('Günlük Özet','Bugünün tahsilatları ve açık hesapları · Türkiye saati') }<div class="stats reports-stats">${[['Toplam Tahsilat',cash+card,'receipt'],['Nakit',cash,'cash'],['Kart',card,'card'],['Açık Hesap',view!.bills.filter(b=>!b.closedAt).reduce((s,b)=>s+remainingBalance(b),0),'tables']].map(([l,n,ico])=>`<div class="stat"><div><span>${l}</span><strong>${money(n as number)}</strong><small>${date}</small></div><span class="stat-icon green">${icon(ico as string)}</span></div>`).join('')}</div>${productSalesReport(date)}${staffSalesReport(date)}<section class="surface"><h2>Tahsilat hareketleri</h2><p class="muted">${payments.length} ödeme kaydı · Kısmi ödemeler dahildir.</p><div class="data-table"><table><thead><tr><th>Saat</th><th>Masa</th><th>Ödeme Türü</th><th>Tutar</th></tr></thead><tbody>${payments.reverse().map(p=>`<tr><td>${new Date(p.at).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Istanbul'})}</td><td>Masa ${p.table}</td><td>${p.method==='cash'?'Nakit':'Kart'}</td><td><strong>${money(p.amount)}</strong></td></tr>`).join('')||'<tr><td colspan="4" class="empty-state">Bugün henüz ödeme alınmadı.</td></tr>'}</tbody></table></div></section><section class="surface"><h2>Bugün kapanan hesaplar</h2><p class="muted">Tahsilattan ayrı olarak, bugün kapatılmış hesapların satış toplamı.</p><div class="data-table"><table><thead><tr><th>Masa</th><th>Kapanış</th><th>Satış Tutarı</th></tr></thead><tbody>${view!.bills.filter(b=>b.closedAt&&new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Istanbul'}).format(new Date(b.closedAt))===date).map(b=>`<tr><td>Masa ${b.table}</td><td>${new Date(b.closedAt!).toLocaleTimeString('tr-TR',{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit'})}</td><td>${money(total(b))}</td></tr>`).join('')||'<tr><td colspan="3" class="empty-state">Bugün kapanan hesap yok.</td></tr>'}</tbody></table></div></section>`;}
+function cashierReport(rows:DetailedReport['cashiers'],payments:DetailedReport['payments']){
+ return `<section class="surface" id="cashier-collections"><h2>Kasiyer Bazında Tahsilatlar</h2><p class="muted">Ödemeyi kaydeden kişi gösterilir. Kısmi ödemeler ayrı satırlardır.</p>
+ <div class="data-table"><table><thead><tr><th scope="col">Tahsilatı alan</th><th scope="col">İşlem</th><th scope="col">Nakit</th><th scope="col">Kart</th><th scope="col">Toplam</th></tr></thead>
+ <tbody>${rows.map(r=>`<tr><td><strong>${e(r.name)}</strong></td><td>${r.count}</td><td>${money(r.cash)}</td><td>${money(r.card)}</td><td><strong>${money(r.total)}</strong></td></tr>`).join('')||'<tr><td colspan="5" class="empty-state">Bu tarihte tahsilat yok.</td></tr>'}</tbody></table></div>
+ <h3>Tahsilat Hareketleri</h3><div class="data-table"><table><thead><tr><th scope="col">Saat</th><th scope="col">Masa</th><th scope="col">Tahsilatı alan</th><th scope="col">Ödeme türü</th><th scope="col">Tutar</th></tr></thead>
+ <tbody>${payments.map(p=>`<tr><td>${staffReportTime.format(new Date(p.at))}</td><td>Masa ${p.table}</td><td>${e(p.actor.name)}</td><td>${p.method==='cash'?'Nakit':'Kart'}</td><td><strong>${money(p.amount)}</strong></td></tr>`).join('')||'<tr><td colspan="5" class="empty-state">Bu tarihte ödeme yok.</td></tr>'}</tbody></table></div></section>`;
+}
+function reports(){
+ const today=businessDate(new Date()),date=salesDate||today;
+ const state=view!,directory={...Object.fromEntries(state.members.map(m=>[m.id,m.name])),...state.staffNames,[state.staff.id]:state.staff.name};
+ const {sales,payments,cashiers}=detailedStaffReport(state.bills,date,directory);
+ const cash=cashiers.reduce((sum,r)=>sum+r.cash,0),card=cashiers.reduce((sum,r)=>sum+r.card,0);
+ const closed=state.bills.filter(b=>b.closedAt&&businessDate(b.closedAt)===date).sort((a,b)=>Date.parse(b.closedAt!)-Date.parse(a.closedAt!));
+ return `${heading('Satış ve Tahsilat Raporları','Satışı siparişi alan, tahsilatı ödemeyi alan personelden izle. Türkiye saati.')}
+ <section class="surface"><form id="product-sales-form" class="inline-form"><label class="field">Satış tarihi<input type="date" name="date" value="${e(date)}" max="${today}" required/></label><button class="button secondary" type="submit">Göster</button></form></section>
+ <div class="stats reports-stats">${[['Toplam Tahsilat',cash+card,'receipt'],['Nakit',cash,'cash'],['Kart',card,'card'],['Şu An Açık Hesap',state.bills.filter(b=>!b.closedAt).reduce((sum,b)=>sum+remainingBalance(b),0),'tables']].map(([label,value,ico],i)=>`<div class="stat"><div><span>${label}</span><strong>${money(value as number)}</strong><small>${i===3?'Anlık durum':date}</small></div><span class="stat-icon green">${icon(ico as string)}</span></div>`).join('')}</div>
+ ${staffSalesReport(sales)}${cashierReport(cashiers,payments)}${productSalesReport(today)}
+ <section class="surface"><h2>Kapanan Hesaplar</h2><p class="muted">Seçilen tarihte kapanan hesapların satış tutarı.</p>
+ <div class="data-table"><table><thead><tr><th scope="col">Masa</th><th scope="col">Kapanış</th><th scope="col">Satış tutarı</th></tr></thead><tbody>${closed.map(b=>`<tr><td>Masa ${b.table}</td><td>${staffReportTime.format(new Date(b.closedAt!))}</td><td>${money(total(b))}</td></tr>`).join('')||'<tr><td colspan="3" class="empty-state">Bu tarihte kapanan hesap yok.</td></tr>'}</tbody></table></div></section>`;
+}
 
 function companyFields(info?:Partial<CompanyInfo>){return `<label class="field">Şirket adı<input name="companyName" value="${e(info?.name||'')}" required maxlength="100"/></label>
 <label class="field">Adres<textarea name="address" required maxlength="400">${e(info?.address||'')}</textarea></label>

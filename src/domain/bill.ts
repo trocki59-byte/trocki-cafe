@@ -4,10 +4,10 @@ export type Role = 'manager' | 'cashier' | 'waiter';
 export interface Staff { id:string; name:string; role:Role; active?:boolean }
 export interface Product { id:string; name:string; category:string; price:number; active:boolean; icon:string; stock?:number|null }
 export interface Item { id:string; productId:string; name:string; price:number; qty:number; note:string; createdBy:string; createdByName?:string }
-export interface Payment { id:string; amount:number; method:'cash'|'card'; at:string; createdBy:string }
+export interface Payment { id:string; amount:number; method:'cash'|'card'; at:string; createdBy:string; createdByName?:string }
 export interface Bill { id:string; table:number; items:Item[]; payments:Payment[]; openedAt:string; closedAt:string|null }
 export interface State { companyName?:string; tableCount:number; products:Product[]; bills:Bill[]; requests:Record<string,string> }
-export interface View extends Omit<State,'requests'> { staff:Staff; members:Staff[] }
+export interface View extends Omit<State,'requests'> { staff:Staff; members:Staff[]; staffNames?:Record<string,string> }
 export type Action =
  | {type:'add_order'; table:number; items:{productId:string;qty:number;note?:string}[]}
  | {type:'change_item'; billId:string; itemId:string; qty?:number; delta?:1|-1}
@@ -59,7 +59,7 @@ export function applyAction(input:State,action:Action,staff:Staff,requestId:stri
   if(action.type==='pay') {
    if(staff.role==='waiter') throw Error('Ödeme alma yetkiniz yok.');
    if(!integer(action.amount,1,remainingBalance(b))||!['cash','card'].includes(action.method)) throw Error('Ödeme tutarı kalan hesaptan fazla veya geçersiz.');
-   b.payments.push({id:requestId,amount:action.amount,method:action.method,at:now,createdBy:staff.id}); if(!remainingBalance(b)) b.closedAt=now;
+   b.payments.push({id:requestId,amount:action.amount,method:action.method,at:now,createdBy:staff.id,createdByName:staff.name}); if(!remainingBalance(b)) b.closedAt=now;
   } else {
    const i=b.items.find(i=>i.id===action.itemId); if(!i) throw Error('Sipariş bulunamadı.');
    if((action.qty===undefined)===(action.delta===undefined)||action.delta!==undefined&&![1,-1].includes(action.delta)) throw Error('Geçersiz adet işlemi.');

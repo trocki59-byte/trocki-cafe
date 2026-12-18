@@ -37,6 +37,15 @@ test('business separation, pairing, orders, cashier rights and attribution', asy
   const pay={type:'pay',billId:first.id,amount:6000,method:'cash'};
   await assert.rejects(()=>act(W,pay),/yetkiniz/);assert.ok((await act(C,pay)).bills[0].closedAt);
   assert.equal((await get(W)).bills.length,0);
+  await db.exec('reset role');
+  await db.exec(await readFile(new URL('../backend/migrations/20261218_staff_report_detail.sql',import.meta.url),'utf8'));
+  await db.exec('set role anon');
+  assert.equal(Object.keys((await get(W)).staffNames).length,0);
+  assert.equal((await get(C)).staffNames[c.id],'Test Kasiyer');
+  const id2=crypto.randomUUID();
+  const ordered=(await act(W,{...order,table:2},id2)).bills.find((b:any)=>b.table===2);
+  const report=await act(C,{type:'pay',billId:ordered.id,amount:6000,method:'card'});
+  assert.equal(report.bills.find((b:any)=>b.table===2).payments[0].createdByName,'Test Kasiyer');
   await act(A,{type:'set_member',member:w,remove:true});await assert.rejects(()=>get(W),/bağlantısı yok/);
   await act(A,{type:'set_company_details',info:{name:'Kafe A Yeni',address:'Yeni adres'}});
   assert.equal((await get(A)).companyName,'Kafe A Yeni');assert.equal((await get(B)).companyName,'Kafe B');
