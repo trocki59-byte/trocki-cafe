@@ -1,9 +1,9 @@
 import {categories,mergeMenuProducts} from './catalog.ts';
 export {categories} from './catalog.ts';
 export type Role = 'manager' | 'cashier' | 'waiter';
-export interface Staff { id:string; name:string; role:Role }
+export interface Staff { id:string; name:string; role:Role; active?:boolean }
 export interface Product { id:string; name:string; category:string; price:number; active:boolean; icon:string; stock?:number|null }
-export interface Item { id:string; productId:string; name:string; price:number; qty:number; note:string; createdBy:string }
+export interface Item { id:string; productId:string; name:string; price:number; qty:number; note:string; createdBy:string; createdByName?:string }
 export interface Payment { id:string; amount:number; method:'cash'|'card'; at:string; createdBy:string }
 export interface Bill { id:string; table:number; items:Item[]; payments:Payment[]; openedAt:string; closedAt:string|null }
 export interface State { companyName?:string; tableCount:number; products:Product[]; bills:Bill[]; requests:Record<string,string> }
@@ -41,7 +41,7 @@ function adjustStock(product:Product|undefined,delta:number){
  if(!integer(next,0,maxStock))throw Error('Stok üst sınırı aşıldı.');
  product.stock=next;
 }
-export function snapshot(state:State,staff:Staff):View {return {companyName:state.companyName??'',tableCount:state.tableCount,products:state.products,bills:state.bills.filter(b=>staff.role!=='waiter'||!b.closedAt),staff,members:[]};}
+export function snapshot(state:State,staff:Staff):View {return {companyName:state.companyName??'',tableCount:state.tableCount,products:state.products,bills:state.bills.filter(b=>staff.role!=='waiter'||!b.closedAt).map(b=>({...b,items:b.items.map(i=>({...i,createdByName:i.createdByName||(i.createdBy===staff.id?staff.name:undefined)}))})),staff,members:[]};}
 export function applyAction(input:State,action:Action,staff:Staff,requestId:string):State {
  if(!['manager','cashier','waiter'].includes(staff.role)) throw Error('Yetkiniz yok.');
  const signature=JSON.stringify({action,user:staff.id});
@@ -50,7 +50,7 @@ export function applyAction(input:State,action:Action,staff:Staff,requestId:stri
  if(['save_product','set_stock','set_tables','set_member','set_company_name'].includes(action.type)&&staff.role!=='manager') throw Error('Bu işlem için yönetici yetkisi gerekiyor.');
  if(action.type==='add_order') {
   if(!integer(action.table,1,s.tableCount)||!action.items.length||action.items.length>100) throw Error('Masa veya sipariş geçersiz.');
-  const items=action.items.map(i=>{const p=s.products.find(p=>p.id===i.productId&&p.active); if(!p||!integer(i.qty,1,99)||(i.note?.length??0)>300) throw Error('Ürün, adet veya not geçersiz.');adjustStock(p,-i.qty);return {id:crypto.randomUUID(),productId:p.id,name:p.name,price:p.price,qty:i.qty,note:(i.note??'').trim(),createdBy:staff.id};});
+  const items=action.items.map(i=>{const p=s.products.find(p=>p.id===i.productId&&p.active); if(!p||!integer(i.qty,1,99)||(i.note?.length??0)>300) throw Error('Ürün, adet veya not geçersiz.');adjustStock(p,-i.qty);return {id:crypto.randomUUID(),productId:p.id,name:p.name,price:p.price,qty:i.qty,note:(i.note??'').trim(),createdBy:staff.id,createdByName:staff.name};});
   let b=s.bills.find(b=>b.table===action.table&&!b.closedAt);
   if(!b){b={id:crypto.randomUUID(),table:action.table,items:[],payments:[],openedAt:now,closedAt:null};s.bills.push(b);} b.items.push(...items);
  } else if(action.type==='pay'||action.type==='change_item') {
