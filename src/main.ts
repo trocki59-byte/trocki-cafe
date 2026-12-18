@@ -65,23 +65,36 @@ function staffSalesReport(rows:DetailedReport['sales']){
  const units=rows.reduce((sum,r)=>sum+r.quantity,0), amount=rows.reduce((sum,r)=>sum+r.amount,0);
  return `<section class="surface" id="staff-sales"><h2>Garson Bazında Satışlar</h2><p class="muted">Seçilen gün kapanan hesaplar, siparişi giren personele yazılır. Ayrıntıları görmek için personelin adına tıkla.</p>
  <p><strong>${money(amount)}</strong> toplam satış · ${units} adet</p>
- ${rows.map(r=>`<details class="surface"><summary><span class="staff-photo-name">${staffAvatar(r.id,true)}<strong>${e(r.name)}</strong></span> · ${r.bills} hesap · ${r.quantity} adet · <strong>${money(r.amount)}</strong></summary><div class="data-table">
+ ${rows.map(r=>`<details class="surface"><summary><span class="staff-photo-name">${staffAvatar(r.id,true,r.name)}<strong>${e(r.name)}</strong></span> · ${r.bills} hesap · ${r.quantity} adet · <strong>${money(r.amount)}</strong></summary><div class="data-table">
  <table><thead><tr><th scope="col">Kapanış</th><th scope="col">Masa</th><th scope="col">Ürün</th><th scope="col">Adet</th><th scope="col">Birim fiyat</th><th scope="col">Tutar</th></tr></thead>
  <tbody>${r.rows.map(x=>`<tr><td>${staffReportTime.format(new Date(x.at))}</td><td>Masa ${x.table}</td><td>${e(x.name)}</td><td>${x.qty}</td><td>${money(x.price)}</td><td><strong>${money(x.total)}</strong></td></tr>`).join('')}</tbody></table></div></details>`).join('')||'<p class="muted">Bu tarihte kapanmış satış yok.</p>'}</section>`;
 }
 function cashierReport(rows:DetailedReport['cashiers'],payments:DetailedReport['payments']){
  return `<section class="surface" id="cashier-collections"><h2>Kasiyer Bazında Tahsilatlar</h2><p class="muted">Ödemeyi kaydeden kişi gösterilir. Kısmi ödemeler ayrı satırlardır.</p>
  <div class="data-table"><table><thead><tr><th scope="col">Tahsilatı alan</th><th scope="col">İşlem</th><th scope="col">Nakit</th><th scope="col">Kart</th><th scope="col">Toplam</th></tr></thead>
- <tbody>${rows.map(r=>`<tr><td><span class="staff-photo-name">${staffAvatar(r.id,true)}<strong>${e(r.name)}</strong></span></td><td>${r.count}</td><td>${money(r.cash)}</td><td>${money(r.card)}</td><td><strong>${money(r.total)}</strong></td></tr>`).join('')||'<tr><td colspan="5" class="empty-state">Bu tarihte tahsilat yok.</td></tr>'}</tbody></table></div>
+ <tbody>${rows.map(r=>`<tr><td><span class="staff-photo-name">${staffAvatar(r.id,true,r.name)}<strong>${e(r.name)}</strong></span></td><td>${r.count}</td><td>${money(r.cash)}</td><td>${money(r.card)}</td><td><strong>${money(r.total)}</strong></td></tr>`).join('')||'<tr><td colspan="5" class="empty-state">Bu tarihte tahsilat yok.</td></tr>'}</tbody></table></div>
  <h3>Tahsilat Hareketleri</h3><div class="data-table"><table><thead><tr><th scope="col">Saat</th><th scope="col">Masa</th><th scope="col">Tahsilatı alan</th><th scope="col">Ödeme türü</th><th scope="col">Tutar</th></tr></thead>
- <tbody>${payments.map(p=>`<tr><td>${staffReportTime.format(new Date(p.at))}</td><td>Masa ${p.table}</td><td><span class="staff-photo-name">${staffAvatar(p.actor.id,true)}${e(p.actor.name)}</span></td><td>${p.method==='cash'?'Nakit':'Kart'}</td><td><strong>${money(p.amount)}</strong></td></tr>`).join('')||'<tr><td colspan="5" class="empty-state">Bu tarihte ödeme yok.</td></tr>'}</tbody></table></div></section>`;
+ <tbody>${payments.map(p=>`<tr><td>${staffReportTime.format(new Date(p.at))}</td><td>Masa ${p.table}</td><td><span class="staff-photo-name">${staffAvatar(p.actor.id,true,p.actor.name)}${e(p.actor.name)}</span></td><td>${p.method==='cash'?'Nakit':'Kart'}</td><td><strong>${money(p.amount)}</strong></td></tr>`).join('')||'<tr><td colspan="5" class="empty-state">Bu tarihte ödeme yok.</td></tr>'}</tbody></table></div></section>`;
+}
+const staffPhotoDialog=document.createElement('dialog');
+staffPhotoDialog.className='staff-photo-dialog';
+staffPhotoDialog.setAttribute('aria-labelledby','staff-photo-title');
+document.body.append(staffPhotoDialog);
+staffPhotoDialog.addEventListener('close',()=>{if(!staffPhotoDialog.open)staffPhotoDialog.replaceChildren();});
+staffPhotoDialog.addEventListener('click',ev=>{if(ev.target===staffPhotoDialog)staffPhotoDialog.close();});
+function openStaffPhoto(trigger:HTMLElement){
+ const photo=trigger.querySelector('img')?.getAttribute('src')||'';
+ if(staffPhotoDialog.open||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(photo))return;
+ const name=trigger.dataset.staffPhotoName||'Personel fotoğrafı';
+ staffPhotoDialog.innerHTML=`<div class="staff-photo-dialog-header"><h2 id="staff-photo-title">${e(name)}</h2>${btn('','close-staff-photo','icon-button','close','autofocus aria-label="Fotoğrafı kapat"')}</div><img src="${e(photo)}" alt="${e(name)}"/>`;
+ staffPhotoDialog.showModal();
 }
 const avatarCache=new Map<string,string>();
 const avatarInFlight=new Set<string>();
 let avatarOwner='';
-function staffAvatar(id:string|undefined,small=false){
+function staffAvatar(id:string|undefined,small=false, name?:string){
  if(!business||!id||!/^[a-f0-9-]{36}$/i.test(id))return `<span class="avatar${small?' staff-avatar-small':''}" aria-hidden="true">${icon('user')}</span>`;
- return `<span class="avatar${small?' staff-avatar-small':''}" aria-hidden="true" data-staff-avatar="${e(id)}">${icon('user')}</span>`;
+ return `<span class="avatar${small?' staff-avatar-small':''}" aria-hidden="true" data-staff-avatar="${e(id)}" data-staff-photo-name="${e(name||view?.members.find(m=>m.id===id)?.name||(view?.staff.id===id?view.staff.name:view?.staffNames?.[id])||'Personel')}">${icon('user')}</span>`;
 }
 async function paintStaffAvatars(){
  if(!business||!view){if(avatarOwner){avatarCache.clear();avatarInFlight.clear();avatarOwner='';}return;}
@@ -92,8 +105,11 @@ async function paintStaffAvatars(){
   document.querySelectorAll<HTMLElement>('[data-staff-avatar]').forEach(node=>{
    const id=node.dataset.staffAvatar||'';
    const p=avatarCache.get(id);
-   if(!p||node.firstElementChild instanceof HTMLImageElement)return;
-   const img=document.createElement('img');img.src=p;img.alt='';img.loading='lazy';node.replaceChildren(img);
+   if(!p||node instanceof HTMLButtonElement)return;
+   const button=document.createElement('button');button.type='button';button.className=node.className+' staff-photo-trigger';
+   button.dataset.staffAvatar=id;button.dataset.staffPhotoName=node.dataset.staffPhotoName;button.dataset.action='open-staff-photo';
+   button.setAttribute('aria-label',`${button.dataset.staffPhotoName}: Fotoğrafı büyüt`);
+   const img=document.createElement('img');img.src=p;img.alt='';img.loading='lazy';button.append(img);node.replaceWith(button);
   });
  };
  repaint();
@@ -173,7 +189,7 @@ function stockModal(p:Product){
 function paymentModal(){const b=billAt(selected);if(!b)return;showModal(`<span class="eyebrow">MASA ${String(selected).padStart(2,'0')}</span><h2>Ödeme Al</h2><p class="muted">Kalan hesap <strong>${money(remainingBalance(b))}</strong>. Parçalı ödeme için tutarı değiştirin.</p><form id="payment-form" data-bill="${b.id}"><label class="field">Ödeme tutarı<input type="text" name="amount" inputmode="decimal" value="${remainingBalance(b)/100}" required/></label><fieldset class="payment-methods"><legend>Ödeme türü</legend><label><input type="radio" name="method" value="cash" checked/>${icon('cash')} Nakit</label><label><input type="radio" name="method" value="card"/>${icon('card')} Kart</label></fieldset><p class="muted footnote">Bu işlem tahsilatı kaydeder. Karttan para çekmez.</p><button class="button primary wide" type="submit">${icon('check')} Ödemeyi Kaydet</button></form>`);}
 function connectionModal(){const c=readConnection();showModal(`<h2>Ortak Sistem Bağlantısı</h2><p class="muted">Tüm cihazlarda aynı proje bilgilerini kullanın. Her personel kendi hesabıyla giriş yapar.</p><form id="connection-form"><label class="field">Supabase proje adresi<input name="url" type="url" required placeholder="https://proje.supabase.co" value="${e(c?.url||'')}"/></label><label class="field">Publishable / anon anahtarı<textarea name="key" rows="3" required placeholder="sb_publishable_…">${e(c?.key||'')}</textarea></label><p class="muted footnote">Secret / service_role anahtarı girmeyin. Bu bilgiler bu tarayıcıda saklanır.</p><button class="button primary wide" type="submit">Kaydet ve Girişe Geç</button></form>${c?btn('Bu cihazı deneme moduna al','disconnect','button secondary wide'):''}`);}
 async function memberModal(id?:string){const m=view!.members.find(m=>m.id===id);if(business){const epoch=++staffCardEpoch;const profile=m?await business.readStaffProfile(m.id):null;if(epoch!==staffCardEpoch||page!=='settings'||view?.staff.role!=='manager')return;showModal(`<h2>${m?'Personeli Düzenle':'Personel Ekle'}</h2><form id="business-member-form" data-id="${e(m?.id||'')}"><label class="field">Ad soyad<input name="name" value="${e(m?.name||'')}" maxlength="80" required/></label><label class="field">Pozisyon<select name="role">${(['waiter','cashier','manager'] as const).map(r=>`<option value="${r}" ${m?.role===r?'selected':''}>${roleNames[r]}</option>`).join('')}</select></label><label class="field">Adres (isteğe bağlı)<textarea name="address" maxlength="400">${e(profile?.address||'')}</textarea></label><label class="field">Telefon (isteğe bağlı)<input name="phone" type="tel" maxlength="40" value="${e(profile?.phone||'')}"/></label><label class="field">E-posta (isteğe bağlı)<input name="email" type="email" maxlength="160" value="${e(profile?.email||'')}"/></label>
-${profile?.photo?.startsWith('data:image/jpeg;base64,')?`<img data-staff-photo alt="Personel fotoğrafı" src="${e(profile.photo)}" style="width:96px;height:96px;object-fit:cover;border-radius:12px"/><label class="checkbox"><input name="removePhoto" type="checkbox"/> Fotoğrafı kaldır</label>`:''}
+${profile?.photo?.startsWith('data:image/jpeg;base64,')?`<button type="button" class="staff-photo-trigger staff-card-photo" data-action="open-staff-photo" data-staff-photo-name="${e(m?.name||'Personel')}" aria-label="${e(m?.name||'Personel')}: Fotoğrafı büyüt"><img data-staff-photo alt="" src="${e(profile.photo)}"/></button><label class="checkbox"><input name="removePhoto" type="checkbox"/> Fotoğrafı kaldır</label>`:''}
 <label class="field">Fotoğraf (isteğe bağlı)<input name="photo" type="file" accept="image/*"/></label><p class="muted">Adres, telefon ve e-postayı yalnız yöneticiler görür. Fotoğraf, personel adıyla birlikte telefon ve raporlarda görünebilir.</p>
 ${m?`<label class="checkbox"><input name="remove" type="checkbox" ${m.active===false?'checked':''}/> Pasife al</label>`:''}<button class="button primary wide" type="submit">Personeli Kaydet</button></form>${m&&m.id!==view!.staff.id?btn('Personeli Sil',`business-delete-staff:${m.id}`,'button secondary wide'):''}`);return;}showModal(`<h2>${m?'Personeli Düzenle':'Personel Ekle'}</h2><p class="muted">Kullanıcı önce Supabase Authentication bölümünde oluşturulmalıdır.</p><form id="member-form"><label class="field">Kullanıcı UUID<input name="id" value="${e(m?.id||'')}" ${m?'readonly':''} required/></label><label class="field">Ad soyad<input name="name" value="${e(m?.name||'')}" maxlength="80" required/></label><label class="field">Yetki<select name="role">${Object.entries(roleNames).map(([r,l])=>`<option value="${r}" ${m?.role===r?'selected':''}>${l}</option>`).join('')}</select></label><button type="submit" class="button primary wide">Yetkiyi Kaydet</button>${m?`<label class="checkbox"><input type="checkbox" name="remove"/> Personeli pasife al (geçmiş satışları koru)</label>`:''}</form>`);}
 async function mutate(action:Action){if(busy)return false;busy=true;render();modal.querySelectorAll<HTMLButtonElement>('button[type=submit]').forEach(b=>b.disabled=true);try{view=await client.send(action);if(action.type==='set_member')avatarCache.delete(action.member.id);online=true;if(action.type==='add_order')cart={};if(modal.open)modal.close();toast(action.type==='add_order'?'Sipariş kaydedildi.':action.type==='pay'?(billAt(selected)?'Ödeme kaydedildi.':'Hesap kapatıldı.'):'Değişiklik kaydedildi.');return true;}catch(err){toast(errorMessage(err),true);return false;}finally{busy=false;render();modal.querySelectorAll<HTMLButtonElement>('button[type=submit]').forEach(b=>b.disabled=false);}}
@@ -271,7 +287,7 @@ async function handle(action:string){const [kind,...parts]=action.split(':');con
  else if(kind==='new-member')await memberModal();else if(kind==='member')await memberModal(id);
  else if(kind==='retry'){if(busy||!view)return;busy=true;try{const wasOrder=client.pending?.action.type==='add_order';view=await client.retry();if(wasOrder)cart={};toast('Bekleyen işlem doğrulandı.');}catch(err){toast(errorMessage(err),true);}finally{busy=false;render();}}
 }
-document.addEventListener('click',ev=>{const target=(ev.target as HTMLElement).closest<HTMLElement>('[data-action]');if(target&&!target.hasAttribute('disabled')){ev.preventDefault();void handle(target.dataset.action!).catch(err=>toast(errorMessage(err),true));}});
+document.addEventListener('click',ev=>{const target=(ev.target as HTMLElement).closest<HTMLElement>('[data-action]');if(target&&!target.hasAttribute('disabled')){ev.preventDefault();if(target.dataset.action==='open-staff-photo'){openStaffPhoto(target);return;}if(target.dataset.action==='close-staff-photo'){staffPhotoDialog.close();return;}void handle(target.dataset.action!).catch(err=>toast(errorMessage(err),true));}});
 document.addEventListener('input',ev=>{const input=ev.target as HTMLInputElement;if(input.id==='product-search'){search=input.value;const pos=input.selectionStart;render();const next=document.querySelector<HTMLInputElement>('#product-search');next?.focus();if(next&&pos!==null&&next.type!=='search')next.setSelectionRange(pos,pos);}if(input.dataset.note&&cart[input.dataset.note])cart[input.dataset.note].note=input.value;});
 document.addEventListener('change',ev=>{const input=ev.target as HTMLSelectElement;if(input.id==='demo-role'){client.demoRole=input.value as Role;cart={};void refresh(true);}});
 document.addEventListener('submit',ev=>{ev.preventDefault();void submit(ev.target as HTMLFormElement).catch(err=>toast(errorMessage(err),true));});
