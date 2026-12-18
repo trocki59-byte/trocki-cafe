@@ -14,11 +14,15 @@ for(const companyName of ['Mola Cafe','Başka Kafe'])test(`ana sayfa amblemi: ${
   await expect.poll(()=>logo.evaluate((node:HTMLImageElement)=>node.naturalWidth)).toBeGreaterThan(0);
   const frame=await page.locator(".mola-cafe-frame--landscape").boundingBox();
   expect(frame).not.toBeNull();
+  expect(Math.abs(frame!.width-(await page.locator('.main-shell').boundingBox())!.width)).toBeLessThanOrEqual(1);
+  const topbar=await page.locator('.topbar').boundingBox();
+  expect(Math.abs(topbar!.y+topbar!.height-frame!.y)).toBeLessThanOrEqual(1);
   expect(frame!.width-(await logo.boundingBox())!.width).toBeLessThanOrEqual(3);
   expect((await logo.boundingBox())!.y).toBeLessThan((await page.getByRole('heading',{name:'Masalar',exact:true}).boundingBox())!.y);
   await page.setViewportSize({width:1440,height:900});
   const desktop=await page.locator('.mola-cafe-frame--landscape').boundingBox();
   expect(desktop!.width).toBeGreaterThan(800);
+  expect(Math.abs(desktop!.width-(await page.locator('.main-shell').boundingBox())!.width)).toBeLessThanOrEqual(1);
   expect(desktop!.width-(await logo.boundingBox())!.width).toBeLessThanOrEqual(3);
   await page.getByRole('button',{name:'Ürünler',exact:true}).click();await expect(logo).toHaveCount(0);
  }else await expect(logo).toHaveCount(0);
@@ -48,4 +52,22 @@ test('manager can upload a company emblem in settings and see it on the home pag
  await page.getByRole('button',{name:'Masalar',exact:true}).click();
  await expect(page.getByRole('img',{name:'Yeni Kafe amblemi'})).toBeVisible();
  await expect(page.getByRole('img',{name:'Yeni Kafe amblemi'})).toHaveAttribute('src',logo);
+});
+
+test('Mola Cafe custom landscape stays full-bleed when loaded from company settings',async({page})=>{
+ const {readFile}=await import('node:fs/promises');
+ const jpeg=await readFile(new URL('../public/images/mola-cafe-doga.jpg',import.meta.url));
+ const logo='data:image/jpeg;base64,'+jpeg.toString('base64');
+ const staff={id:'11111111-1111-4111-8111-111111111111',name:'Kasiyer',role:'cashier'};
+ await page.addInitScript(()=>localStorage.setItem('trocki-cafe-company-device-v1','test-device'));
+ await page.route('**/rest/v1/rpc/cafe2_snapshot',r=>r.fulfill({json:{staff,companyName:'Mola Cafe',companyLogoVersion:'d'.repeat(64),products:[],bills:[],tableCount:12,members:[],staffNames:{}}}));
+ await page.route('**/rest/v1/rpc/cafe2_staff_avatars',r=>r.fulfill({json:{}}));
+ await page.route('**/rest/v1/rpc/cafe2_company_logo',r=>r.fulfill({json:logo}));
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto(url);
+ const frame=page.locator('.main-shell > .mola-cafe-frame--landscape');
+ const image=frame.getByRole('img',{name:'Mola Cafe amblemi'});
+ await expect(image).toBeVisible();
+ await expect.poll(()=>image.evaluate((e:HTMLImageElement)=>e.naturalWidth)).toBeGreaterThan(0);
+ expect((await image.boundingBox())!.width).toBe((await page.locator('.main-shell').boundingBox())!.width);
 });
