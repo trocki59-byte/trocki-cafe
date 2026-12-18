@@ -33,7 +33,7 @@ begin
  return s || jsonb_build_object('staff',jsonb_build_object('id',person.id,'name',person.name,'role',person.role),'members',members);
 end $$;
 
-create function private.mutate(a jsonb, request_id uuid) returns jsonb
+create or replace function private.mutate(a jsonb, request_id uuid) returns jsonb
 language plpgsql security definer set search_path='' as $$
 declare
  person private.staff; s jsonb; old_request private.requests; typ text:=a->>'type';
