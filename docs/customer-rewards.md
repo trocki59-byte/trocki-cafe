@@ -1,0 +1,4 @@
+# Puan ve sepet indirimi
+Kampanyayı yönetici açar: ürün, hedef adet, yüzde. Örn. 5 ödenmiş çaya %5 sepet indirimi. Her ödenmiş uygun ürün bir puandır; iptal edilen/açık adisyondaki ürün sayılmaz. Kazanılan hak sonraki QR siparişinde müşteri tarafından seçilir, kasa siparişi onaylar. İndirim birim fiyat üzerinden kuruşa yuvarlanır; müşteri ve kasa aynı net tutarı görür. Aynı hak eşzamanlı iki sepete verilemez, reddedilen/süresi dolan sipariş hakkı serbest bırakır. Kurallar değişince yeni kampanya başlar. SMS yok; bu cihazın önceki üye QR siparişi kullanma hakkının kanıtıdır, başka cihazdan telefonla sorgu yok. Varsayılan kapalıdır.
+
+Ödül ayrıca bir adet ücretsiz ürün olabilir. Sepette o üründen bir tane ücretsizleşir; diğer adetler normal fiyatta kalır. Sıfır bakiyeli hediye tahsilat eklenmeden kapanır. Ücretsiz ürün puan kazandırmaz. Kasada hediye satırına ikinci adet eklenemez.

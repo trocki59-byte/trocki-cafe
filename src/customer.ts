@@ -44,29 +44,45 @@ dialog.addEventListener('submit',event=>{
  const f=new FormData(form);
  try{
   const details=cleanGuestProfile(String(f.get('first')),String(f.get('last')),String(f.get('phone')));
-  saveProfile({id:profile?.id??crypto.randomUUID(),details,history:profile?.history??[]});dialog.close();render();
+  const unchanged=profile&&JSON.stringify(profile.details)===JSON.stringify(details);
+  saveProfile({id:unchanged?profile!.id:crypto.randomUUID(),details,history:unchanged?profile!.history:[]});campaign=null;dialog.close();render();void loadCampaign();
  }catch(err){const n=form.querySelector('[role=alert]');if(n)n.textContent=msg(err);}
 });
 dialog.addEventListener('click',event=>{
  const action=(event.target as Element).closest<HTMLButtonElement>('[data-guest-dialog]')?.dataset.guestDialog;
  if(action==='close')dialog.close();
  if(action==='delete')guestDialog('Yerel profil silinsin mi?','<p>Bu cihazdaki profil ve geçmiş silinir. Kasaya iletilmiş siparişler silinmez.</p><button type="button" class="button secondary" data-guest-dialog="confirm-delete">Sil</button><p class="form-error" role="alert"></p>');
- if(action==='confirm-delete'){try{saveProfile(null);dialog.close();render();}catch{const n=dialog.querySelector('[role=alert]');if(n)n.textContent='Profil silinemedi. Tarayıcı depolamasını kontrol et.';}}
+ if(action==='confirm-delete'){try{saveProfile(null);campaign=null;dialog.close();render();}catch{const n=dialog.querySelector('[role=alert]');if(n)n.textContent='Profil silinemedi. Tarayıcı depolamasını kontrol et.';}}
 });
 
 const key=new URLSearchParams(location.hash.slice(1)).get('masa')||'';
 const isKey=/^[a-f0-9]{64}$/.test(key);
 const storageKey='trocki-cafe-guest:'+key;
-type Order={id:string;items:GuestItem[];total:number;status?:GuestOrderStatus;profileId?:string;date?:number;member?:GuestProfile};
+type Order={id:string;items:GuestItem[];total:number;status?:GuestOrderStatus;profileId?:string;date?:number;member?:GuestProfile;isMember?:boolean;discount?:{rate:number;total:number;proof:string;free?:boolean}};
 let menu:GuestMenu|null=null,category='Tümü',query='',error='',loading=true,sending=false;
 let cart=new Map<string,number>();
+type Campaign={percent:number;threshold:number;points:number;rewards:number;proof:string;rewardProductId?:string|null};
+let campaign:Campaign|null=null;
+let loadingCampaign=false;
+const quote=(rows:ReturnType<typeof totals>['rows'],rate:number,reward?:string|null)=>rows.reduce((sum,{p,qty})=>sum+(reward?p.price*(qty-(p.id===reward?1:0)):(p.price-Math.floor(p.price*rate/100))*qty),0);
+async function loadCampaign(){
+ if(loadingCampaign||!menu?.memberPercent||!profile)return;
+ const proofs=profile.history.filter(h=>h.member&&h.status==='accepted').map(h=>h.id).slice(0,30);
+ if(!proofs.length){campaign=null;return;}
+ loadingCampaign=true;const profileId=profile.id;
+ try{
+  const result=await guestRequest<Campaign|null>('cafe2_guest_campaign_status',{p_key:key,p_proofs:proofs});
+  if(profile?.id===profileId)campaign=result;
+ }catch{campaign=null;}
+ finally{loadingCampaign=false;render();}
+}
 let current:Order|null=null;
 try{current=JSON.parse(sessionStorage.getItem(storageKey)||'null');}catch{/* No prior order in this tab. */}
 const msg=(err:unknown)=>err instanceof Error?err.message:'Bağlantı kurulamadı.';
 function remember(){
  try{if(current)sessionStorage.setItem(storageKey,JSON.stringify(current));else sessionStorage.removeItem(storageKey);}catch{/* Browser storage is optional. */}
  if(current?.status&&current.profileId&&profile?.id===current.profileId&&menu){
-  try{saveProfile({...profile,history:rememberGuestOrder(profile.history,{id:current.id,place:menu.name,table:menu.table,date:current.date??Date.now(),total:current.total,status:current.status})});}catch{/* The order is still live if local profile storage is unavailable. */}
+  try{saveProfile({...profile,history:rememberGuestOrder(profile.history,{id:current.id,place:menu.name,table:menu.table,date:current.date??Date.now(),total:current.discount?.total??current.total,status:current.status,member:current.isMember})});}catch{/* The order is still live if local profile storage is unavailable. */}
  }
 }
 const statuses:Record<GuestOrderStatus,[string,string]>={
@@ -83,6 +99,13 @@ function totals(){
 }
 function render(){
  const {rows,total,units}=totals();
+ const reward=menu?.rewardProductId?menu.products.find(p=>p.id===menu!.rewardProductId)?.name:null;
+ const rewardReady=!campaign?.rewardProductId||rows.some(r=>r.p.id===campaign?.rewardProductId);
+ const promo=menu?.memberPercent&&menu.memberProduct? `<div class="guest-campaign"><strong>${e(menu.memberProduct)} · ${menu.memberThreshold} puana ${reward?'1 '+e(reward)+' hediye':'%'+menu.memberPercent+' indirim'}</strong>
+ <p class="muted">${campaign?`${campaign.points}/${campaign.threshold} puan · ${campaign.rewards} indirim hakkı`:'Üye olarak verdiğin ve ödediğin siparişlerde, bu ürünün her adedi bir puan kazandırır.'}</p>
+ ${profile?button('Puanı Yenile','campaign-refresh','button secondary',loadingCampaign):''}
+ ${campaign&&campaign.rewards>0?(rewardReady&&rows.length?`<p>Yeni toplam: <strong>${money(quote(rows,campaign.percent,campaign.rewardProductId))}</strong></p>${button(campaign.rewardProductId?'Hediyeyi Kullan ve Siparişi Gönder':'İndirimi Kullan ve Siparişi Gönder','submit-discount','button primary wide',menu.acceptingOrders===false)}`:reward?`<p>Hediyeni kullanmak için ${e(reward)} ürününü sepete ekle.</p>`:''):''}</div>`:'';
+
  const products=(menu?.products||[]).map(p=>({...p,active:true} satisfies Product));
  const groups=['Tümü',...packageTabs(products),...new Set(products.map(p=>p.category))];
  const tools=`<div class="guest-entry-tools">${button(profile?'Profilim':'Müşteri Profili','profile')}${!isInstalled()?button('Telefona Ekle','install'):''}${isInstalled()&&menu?button('Başka Masa QR’ı','scan'):''}</div>`;
@@ -92,7 +115,7 @@ function render(){
  else{
   const list=products.filter(p=>categoryMatches(p,category)&&p.name.toLocaleLowerCase('tr').includes(query.toLocaleLowerCase('tr').trim()));
   const result=current?.status?statuses[current.status]:null;
-  if(result)main=`<section class="guest-panel guest-result"><span class="guest-result-icon">${icon(current?.status==='accepted'?'check':'receipt',30)}</span><h2>${e(result[0])}</h2><p>${e(result[1])}</p><p>Masa ${menu.table} · ${money(current!.total)}</p>${current?.status==='waiting'?button('Durumu Yenile','status'):button('Yeni Sipariş','new','button primary')}</section>`;
+  if(result)main=`<section class="guest-panel guest-result"><span class="guest-result-icon">${icon(current?.status==='accepted'?'check':'receipt',30)}</span><h2>${e(result[0])}</h2><p>${e(result[1])}</p><p>Masa ${menu.table} · ${money(current!.discount?.total??current!.total)}${current!.discount?(current!.discount.free?' · Üye hediyesi':' · Üye indirimi'):''}</p>${current?.status==='waiting'?button('Durumu Yenile','status'):button('Yeni Sipariş','new','button primary')}</section>`;
   else if(current)main=`<section class="guest-panel guest-result"><h2>Sipariş kontrol ediliyor</h2><p>Aynı siparişi tekrar denemek ikinci bir kayıt oluşturmaz.</p><p>${money(current.total)}</p>${button(sending?'Gönderiliyor…':'Tekrar Dene','submit','button primary',sending)}</section>`;
   else main=`<section class="guest-menu"><div class="guest-section-head"><h2>Menü</h2>${button('Menüyü Yenile','refresh','button secondary',loading)}</div>
   <label class="search">${icon('search',18)}<input id="guest-search" type="search" aria-label="Ürün ara" placeholder="Ürün ara…" value="${e(query)}"/></label>
@@ -103,7 +126,7 @@ function render(){
    return `<article class="guest-product"><div class="product-image${hasPackagingArt(p)?' packaged-drink-image':''}">${productMedia(p)}</div><div class="guest-product-content"><h3>${e(p.name)}</h3><strong>${money(p.price)}</strong><div class="guest-stepper">${qty?button('−','minus:'+p.id):''}${qty?`<span>${qty}</span>`:''}${button(available?(qty?'+':'Sepete Ekle'):'Tükendi','add:'+p.id,'button primary',!available)}</div></div></article>`;
   }).join('')||'<p>Bu aramada ürün bulunamadı.</p>'}</div></section>
   <section id="guest-basket" class="guest-panel"><h2>Sepetim</h2>${rows.map(({p,qty})=>`<div class="guest-cart-line"><span>${qty} × ${e(p.name)}</span><strong>${money(qty*p.price)}</strong></div>`).join('')||'<p>Henüz ürün seçmedin.</p>'}
-  ${rows.length?`<div class="guest-cart-line"><strong>Toplam</strong><strong>${money(total)}</strong></div><p class="muted">Sipariş kasaya iletilir. Bu ekrandan ödeme alınmaz.</p>${button('Siparişi Gönder','submit','button primary wide',menu.acceptingOrders===false)+(profile?.details.first&&profile.details.last?button('Kayıtlı Müşteri Olarak Gönder','submit-member','button secondary wide',menu.acceptingOrders===false):'')}`:''}</section>
+  ${rows.length?`<div class="guest-cart-line"><strong>Toplam</strong><strong>${money(total)}</strong></div><p class="muted">Sipariş kasaya iletilir. Bu ekrandan ödeme alınmaz.</p>${button('Siparişi Gönder','submit','button primary wide',menu.acceptingOrders===false)+(profile?.details.first&&profile.details.last?button('Kayıtlı Müşteri Olarak Gönder','submit-member','button secondary wide',menu.acceptingOrders===false):'')}`:''}${promo}</section>
   ${units?button(`Sepetim · ${units} adet · ${money(total)}`,'basket','button primary guest-bottom'):''}`;
   if(menu.acceptingOrders===false&&!current)main='<p role="status" class="guest-error">Kasa şu an bağlantıda değil. Menüyü inceleyebilirsin; sipariş için lütfen görevliye danış.</p>'+main;
   if(error)main=`<p class="guest-error" role="alert">${e(error)}</p>`+main;
@@ -116,38 +139,42 @@ async function loadMenu(){
  loading=true;render();
  try{menu=await guestRequest<GuestMenu>('cafe2_guest_menu',{p_key:key});error='';}
  catch(err){error=msg(err);}
- finally{loading=false;render();}
+ finally{loading=false;render();void loadCampaign();}
 }
 async function checkStatus(){
  if(!current?.status||current.status!=='waiting'||document.hidden)return;
  const id=current.id;
  try{
   const status=await guestRequest<GuestOrderStatus|null>('cafe2_guest_status',{p_key:key,p_id:id});
-  if(status&&current?.id===id&&status!==current.status){current.status=status;remember();render();}
+  if(status&&current?.id===id&&status!==current.status){current.status=status;remember();render();void loadCampaign();}
  }catch{/* Keep waiting; an intermittent connection is not a rejection. */}
 }
-async function submit(asMember=false){
+async function submit(asMember=false,withDiscount=false){
  if(!current&&asMember&&(!profile?.details.first||!profile.details.last)){showProfile();return;}
  if(sending||!menu||current?.status||(!current&&menu.acceptingOrders===false))return;
  if(!current){
   const {rows,total}=totals();if(!rows.length)return;
-  current={id:crypto.randomUUID(),total,profileId:profile?.id,date:Date.now(),...(asMember&&profile?{member:{...profile.details}}:{}),items:rows.map(({p,qty})=>({productId:p.id,qty}))};
+  if(withDiscount&&(!campaign||campaign.rewards<1||!profile||campaign.rewardProductId&&!rows.some(r=>r.p.id===campaign?.rewardProductId)))return;
+  const discount=withDiscount&&campaign?{rate:campaign.percent,total:quote(rows,campaign.percent,campaign.rewardProductId),proof:campaign.proof,free:!!campaign.rewardProductId}:undefined;
+  current={id:crypto.randomUUID(),total,profileId:profile?.id,date:Date.now(),discount,...(asMember&&profile?{member:{...profile.details},isMember:true}:{}),items:rows.map(({p,qty})=>({productId:p.id,qty}))};
   remember();
  }
  const order=current;
  sending=true;error='';render();
  try{
   const member=order.member;
-  order.status=await guestRequest<GuestOrderStatus>(member?'cafe2_guest_submit_member':'cafe2_guest_submit',{
+  order.status=await guestRequest<GuestOrderStatus>(member?(order.discount?'cafe2_guest_submit_discounted':'cafe2_guest_submit_member'):'cafe2_guest_submit',{
    p_key:key,p_id:order.id,p_items:order.items,p_total:order.total,
-   ...(member?{p_first:member.first,p_last:member.last,p_phone:member.phone}:{})
+   ...(member?{p_first:member.first,p_last:member.last,p_phone:member.phone}:{}),
+   ...(order.discount?{p_percent:order.discount.rate,p_discounted_total:order.discount.total,p_proof:order.discount.proof}:{})
   });
   delete order.member;
+  if(order.discount)campaign=null;
   cart.clear();remember();
  }catch(err){
   error=msg(err);
   if((err as {code?:string})?.code==='55000'){current=null;remember();menu.acceptingOrders=false;}
-  if((err as {code?:string})?.code==='22023'){current=null;remember();if(error.includes('Fiyat'))await loadMenu();}
+  if((err as {code?:string})?.code==='22023'){current=null;remember();if(/fiyat|kampanya|indirim/i.test(error)){const reason=error;campaign=null;await loadMenu();error=reason;}}
  }finally{sending=false;render();}
 }
 root.addEventListener('click',ev=>{
@@ -177,8 +204,10 @@ root.addEventListener('click',ev=>{
  else if(action==='refresh')void loadMenu();
  else if(action==='submit')void submit();
  else if(action==='submit-member')void submit(true);
+ else if(action==='submit-discount')void submit(true,true);
+ else if(action==='campaign-refresh')void loadCampaign();
  else if(action==='status')void checkStatus();
- else if(action==='new'){current=null;cart.clear();remember();error='';render();}
+ else if(action==='new'){current=null;cart.clear();remember();error='';render();void loadCampaign();}
  else if(action==='basket')document.getElementById('guest-basket')?.scrollIntoView({behavior:'smooth'});
 });
 root.addEventListener('input',ev=>{

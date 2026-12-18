@@ -64,3 +64,46 @@ test('all three profile values only join a QR order when customer chooses the me
  await expect(page.getByRole('heading',{name:'Sipariş kasaya ulaştı'})).toBeVisible();
  expect(memberPayload).toMatchObject({p_first:'Ada',p_last:'Deniz',p_phone:'05321112233',p_total:4000});
 });
+test('earned discount shows net price before checkout and sends a single claim with receipt proof',async({page})=>{
+ const proof='11111111-1111-4111-8111-111111111111';
+ await page.addInitScript(({proof})=>localStorage.setItem('trocki-cafe-guest-profile-v1',JSON.stringify({
+  id:'customer-example',details:{first:'Ada',last:'Deniz',phone:'05321112233'},
+  history:[{member:true,status:'accepted',id:proof,date:100,total:20000,place:'Deneme Kafe',table:2}]
+ })),{proof});
+ await page.route('**/rest/v1/rpc/cafe2_guest_menu',r=>r.fulfill({json:{name:'Deneme Kafe',table:2,products:[item],memberPercent:5,memberThreshold:5,memberProduct:'Demleme Çay'}}));
+ await page.route('**/rest/v1/rpc/cafe2_guest_campaign_status',r=>{
+  expect(r.request().postDataJSON()).toEqual({p_key:key,p_proofs:[proof]});
+  return r.fulfill({json:{percent:5,points:5,threshold:5,rewards:1,proof}});
+ });
+ let sent=0;
+ await page.route('**/rest/v1/rpc/cafe2_guest_submit_discounted',r=>{
+  sent++;expect(r.request().postDataJSON()).toMatchObject({p_total:4000,p_percent:5,p_discounted_total:3800,p_proof:proof});
+  return r.fulfill({json:'waiting'});
+ });
+ await page.goto(clean+'#masa='+key);
+ await expect(page.getByText('5/5 puan · 1 indirim hakkı')).toBeVisible();
+ await page.getByRole('button',{name:'Sepete Ekle',exact:true}).click();
+ await expect(page.locator('.guest-campaign')).toContainText('38,00');
+ await page.getByRole('button',{name:'İndirimi Kullan ve Siparişi Gönder'}).click();
+ await expect(page.getByRole('heading',{name:'Sipariş kasaya ulaştı'})).toBeVisible();
+ expect(sent).toBe(1);
+});
+test('eligible member can select a free drink and see zero as the quoted total',async({page})=>{
+ const proof='11111111-1111-4111-8111-111111111111';
+ await page.addInitScript(({proof})=>localStorage.setItem('trocki-cafe-guest-profile-v1',JSON.stringify({
+  id:'customer-example',details:{first:'Ada',last:'Deniz',phone:'05321112233'},
+  history:[{member:true,status:'accepted',id:proof,date:100,total:20000,place:'Deneme Kafe',table:2}]
+ })),{proof});
+ await page.route('**/rest/v1/rpc/cafe2_guest_menu',r=>r.fulfill({json:{name:'Deneme Kafe',table:2,products:[item],memberPercent:100,memberThreshold:5,memberProduct:'Demleme Çay',rewardProductId:'cay'}}));
+ await page.route('**/rest/v1/rpc/cafe2_guest_campaign_status',r=>r.fulfill({json:{percent:100,points:5,threshold:5,rewards:1,proof,rewardProductId:'cay'}}));
+ await page.route('**/rest/v1/rpc/cafe2_guest_submit_discounted',r=>{
+  expect(r.request().postDataJSON()).toMatchObject({p_total:4000,p_percent:100,p_discounted_total:0,p_proof:proof});
+  return r.fulfill({json:'waiting'});
+ });
+ await page.goto(clean+'#masa='+key);
+ await expect(page.getByText('Demleme Çay · 5 puana 1 Demleme Çay hediye')).toBeVisible();
+ await page.getByRole('button',{name:'Sepete Ekle',exact:true}).click();
+ await expect(page.locator('.guest-campaign')).toContainText('0,00');
+ await page.getByRole('button',{name:'Hediyeyi Kullan ve Siparişi Gönder'}).click();
+ await expect(page.getByRole('heading',{name:'Sipariş kasaya ulaştı'})).toBeVisible();
+});

@@ -102,6 +102,7 @@ export class BusinessClient extends CafeClient {
   const state=await this.request<View>('cafe2_snapshot',{p_token:token});
   this.activateCashier(token,state);
  }
+ memberCampaign(update?:{percent:number;productId:string;threshold:number;rewardProductId?:string|null}){return this.request<{percent:number;productId:string;threshold:number;rewardProductId?:string|null}>('cafe2_member_campaign',{p_token:this.token,...(update?{p_percent:update.percent,p_product:update.productId,p_threshold:update.threshold,p_reward_product:update.rewardProductId??null}:{})});}
  deleteStaff(id:string){return this.request<View>('cafe2_delete_staff',{p_token:this.token,p_member:id});}
  guestTableCode(table:number,rotate=false){return this.request<string>('cafe2_guest_qr',{p_token:this.token,p_table:table,p_rotate:rotate});}
  readGuestQueue(){return this.request<GuestOrder[]>('cafe2_guest_queue',{p_token:this.token});}
