@@ -46,20 +46,20 @@ function cashierEntryLink(){
 }
 function cashierSelectList(){
  const rows=business?.cashierProfiles()||[];
- return rows.length?`<div class="button-row terminal-cashiers">${rows.map(p=>btn(e(p.name)+(p.id===view?.staff.id?' (Aktif)':''),`switch-cashier:${e(p.id)}`,'button secondary','user',p.id===view?.staff.id?'disabled':'')).join('')}</div>`:'';
+ return rows.length?`<div class="button-row terminal-cashiers">${rows.map(p=>`<div class="terminal-cashier-row">${view?staffAvatar(p.id,false,p.name):''}${btn(e(p.name)+(p.id===view?.staff.id?' (Aktif)':''),`switch-cashier:${e(p.id)}`,'button secondary','',p.id===view?.staff.id?'disabled':'')}</div>`).join('')}</div>`:'';
 }
 function cashierJoinForm(){
  return `<form id="cashier-terminal-join" class="terminal-join"><label class="field">Kasiyer cihaz kodu<input name="code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required maxlength="64"/></label><button class="button primary" type="submit">Kasiyeri Bu Kasaya Bağla</button><p class="muted footnote">Her kasiyer, yöneticinin verdiği kodu yalnızca ilk bağlantıda kullanır.</p><p class="form-error" role="alert"></p></form>`;
 }
 function cashierSwitchControls(){
- return cashierTerminal&&view?`<span class="staff-terminal-name">${e(view.staff.name)}</span>${btn('Kasiyer Değiştir','cashier-switch','button secondary','user')}`:'';
+ return cashierTerminal&&view?`<span class="staff-terminal-identity">${staffAvatar(view.staff.id,false,view.staff.name)}<span class="staff-terminal-name">${e(view.staff.name)}</span></span>${btn('Kasiyer Değiştir','cashier-switch','button secondary','user')}`:'';
 }
 function verifyShiftReady(){
  if(busy||client.pending){toast('Önce bekleyen işlemi tamamlayın.',true);return false;}
  if(Object.keys(cart).length||Object.keys(counterCart).length){toast('Kasiyer değiştirmeden önce açık sepeti tamamlayın veya boşaltın.',true);return false;}
  return true;
 }
-function header(){return `<header class="topbar"><div class="breadcrumb"><b class="business-name">${e(view?.companyName||"İşletme")}</b> <span>/</span> <strong>${({tables:'Masa Yönetimi',counter:'Tezgâh Satışı',products:'Ürün Yönetimi',reports:'Satış Raporları',settings:'Ayarlar',setup:'Kurulum Rehberi'} as Record<string,string>)[page]}</strong></div><div class="top-right">${cashierSwitchControls()}${business&&view?`<span class="staff-phone-avatar">${staffAvatar(view.staff.id,true)}</span>`:''}${installButton()}<span class="date">${new Intl.DateTimeFormat('tr-TR',{day:'numeric',month:'long',weekday:'long'}).format(new Date())}</span><span class="connection ${online?'connected':'offline'}">${icon(online?'check':'refresh',14)} ${client.isDemo?'Deneme modu':business&&!view?'Cihaz bekleniyor':online?'Bağlı':'Bağlantı yok'}</span></div></header>`;}
+function header(){return `<header class="topbar"><div class="breadcrumb"><b class="business-name">${e(view?.companyName||"İşletme")}</b> <span>/</span> <strong>${({tables:'Masa Yönetimi',counter:'Tezgâh Satışı',products:'Ürün Yönetimi',reports:'Satış Raporları',settings:'Ayarlar',setup:'Kurulum Rehberi'} as Record<string,string>)[page]}</strong></div><div class="top-right">${cashierSwitchControls()}${business&&view&&!cashierTerminal?`<span class="staff-phone-avatar">${staffAvatar(view.staff.id,true)}</span>`:''}${installButton()}<span class="date">${new Intl.DateTimeFormat('tr-TR',{day:'numeric',month:'long',weekday:'long'}).format(new Date())}</span><span class="connection ${online?'connected':'offline'}">${icon(online?'check':'refresh',14)} ${client.isDemo?'Deneme modu':business&&!view?'Cihaz bekleniyor':online?'Bağlı':'Bağlantı yok'}</span></div></header>`;}
 function sidebar(){return `<aside class="sidebar"><a class="brand" href="#" aria-label="Troçki-Cafe ana sayfa"><span class="brand-mark"><img src="${import.meta.env.BASE_URL}app-icon.png?v=lettered-cup" alt=""/></span><span>Troçki<span class="brand-dash">-Cafe</span><small>KAFE YÖNETİMİ</small></span></a><div class="nav-label">ÇALIŞMA ALANI</div><nav aria-label="Ana menü">${[['tables','Masalar','tables'],...(canCounter()?[['counter','Tezgâh Satışı','receipt']]:[]),['products','Ürünler','products'],...(canPay()?[['reports','Raporlar','reports']]:[]),['settings','Ayarlar','settings']].map(([id,label,ico])=>btn(label,`nav:${id}`,`nav-item ${page===id?'active':''}`,ico)).join('')}</nav><div class="sidebar-bottom"><div class="help-card">${icon('book',23)}<strong>Birlikte çalışın</strong><p>Kasa ve garson telefonlarını aynı sisteme bağlayın.</p>${btn('Kurulum Rehberi','nav:setup','help-link')}</div><div class="profile">${staffAvatar(view?.staff.id)}<span><strong>${e(view?.staff.name||'Personel Girişi')}</strong><small>${view?roleNames[view.staff.role]:'Hesabınıza giriş yapın'}</small></span>${!client.isDemo&&(!business||view&&view.staff.role!=='manager')?btn('','logout','icon-button','logout','aria-label="Çıkış yap"'):''}</div></div></aside>`;}
 function demoBanner(){return client.isDemo?`<div class="demo-banner"><span><strong>Deneme alanı</strong> <span class="demo-detail">· Örnek veriler bu cihazda saklanır. Ortak sistem henüz bağlı değil.</span></span>${btn('Ortak sisteme bağlan','nav:setup','text-button')}</div>`:'';}
 function heading(title:string,sub:string,actions=''){return `<div class="page-heading"><div><h1>${title}</h1><p>${sub}</p></div><div class="heading-actions">${actions}</div></div>`;}
@@ -341,6 +341,7 @@ async function handle(action:string){const [kind,...parts]=action.split(':');con
  else if(kind==='cashier-switch'&&cashierTerminal&&view){
   if(!verifyShiftReady()||modal.open)return;
   showModal(`<h2>Kasiyer Değiştir</h2><p>Vardiyaya başlayacak kasiyeri seçin.</p>${cashierSelectList()}${cashierJoinForm()}`);
+  void paintStaffAvatars();
  }
  else if(kind==='switch-cashier'&&business&&cashierTerminal){
   if(!verifyShiftReady())return;

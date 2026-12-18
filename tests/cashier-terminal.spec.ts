@@ -1,15 +1,17 @@
+import {readFileSync} from 'node:fs';
 import {test,expect} from '@playwright/test';
 const start='http://127.0.0.1:3011/trocki-cafe/isletme/';
 const cashier=(name:string,id:string)=>({name,id,role:'cashier'});
 const A=cashier('Ayşe Kasiyer','11111111-1111-4111-8111-111111111111'),B=cashier('Selin Kasiyer','22222222-2222-4222-8222-222222222222'),M={...A,id:'33333333-3333-4333-8333-333333333333',role:'manager',name:'Test Yönetici'};
 const a='a'.repeat(64),b='b'.repeat(64),m='c'.repeat(64);
+const photo=readFileSync(new URL('./company-preview.test.ts',import.meta.url),'utf8').match(/photo:'(data:image\/jpeg;base64,[^']+)'/)![1];
 const code1='1'.repeat(64),code2='2'.repeat(64);
 test('shared register pairs once per cashier, then preserves the correct name on sales',async({page})=>{
  await page.addInitScript((key)=>localStorage.setItem('trocki-cafe-company-device-v1',key),m);
  const tokenList:string[]=[];let paired=0;let requestedSale='';
  const snap=(token:string)=>({staff:token===a?A:token===b?B:M,companyName:'Test Kafe',bills:[],members:[],staffNames:{},tableCount:12,products:[{id:'cay',name:'Çay',price:3000,stock:10,active:true,category:'Çaylar',icon:'tea'}]});
  await page.route('**/rest/v1/rpc/cafe2_snapshot',async r=>{const t=r.request().postDataJSON().p_token;tokenList.push(t);await r.fulfill({json:snap(t)});});
- await page.route('**/rest/v1/rpc/cafe2_staff_avatars',r=>r.fulfill({json:{}}));
+ await page.route('**/rest/v1/rpc/cafe2_staff_avatars',r=>r.fulfill({json:{[A.id]:photo,[B.id]:photo}}));
  await page.route('**/rest/v1/rpc/cafe2_join_cashier_terminal',r=>{
   const q=r.request().postDataJSON();paired++;
   expect(q.p_token).toBe(q.p_code===code1?null:a);
@@ -24,9 +26,14 @@ test('shared register pairs once per cashier, then preserves the correct name on
  await page.getByRole('button',{name:'Kasiyer Değiştir'}).click();
  await connect(code2);
  await expect(page.locator('.staff-terminal-name')).toHaveText(B.name);
+ const activePhoto=page.locator('.staff-terminal-identity').getByRole('button',{name:B.name+': Fotoğrafı büyüt'});
+ await expect(activePhoto).toBeVisible();
+ expect((await activePhoto.boundingBox())!.width).toBeGreaterThanOrEqual(60);
  await page.getByRole('button',{name:'Kasiyer Değiştir'}).click();
+ await expect(page.locator('#modal').getByRole('button',{name:A.name+': Fotoğrafı büyüt'})).toBeVisible();
  await page.getByRole('button',{name:A.name,exact:true}).click();
  await expect(page.locator('.staff-terminal-name')).toHaveText(A.name);
+ await expect(page.locator('.staff-terminal-identity').getByRole('button',{name:A.name+': Fotoğrafı büyüt'})).toBeVisible();
  await page.reload();
  await expect(page.locator('.staff-terminal-name')).toHaveText(A.name);
  await page.locator('nav').getByRole('button',{name:'Tezgâh Satışı'}).click();

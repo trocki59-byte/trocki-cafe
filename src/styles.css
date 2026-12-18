@@ -59,3 +59,11 @@ dialog.staff-photo-dialog{box-sizing:border-box;width:min(calc(100% - 24px),540p
 .product-image.packaged-drink-image .drink-pack-shot{display:block;width:min(100cqw,100cqh);aspect-ratio:1;background-image:url('/images/icecek-ambalajlari.webp');background-repeat:no-repeat;background-size:400% 400%;background-position:var(--pack-x) var(--pack-y)}
 .product-image.packaged-drink-image .drink-pack-photo{width:100%;height:100%;object-fit:contain;display:block}
 .product-image.packaged-drink-image .drink-pack-shot--extra{background-image:url('/images/markali-kutular-ve-maden-sulari.webp')}
+
+.staff-terminal-identity{display:inline-flex;align-items:center;gap:10px;min-width:0}
+.staff-terminal-identity .avatar{width:66px;height:66px;border:2px solid var(--line);flex:none}
+.terminal-cashiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr))}
+.terminal-cashier-row{display:flex;align-items:center;gap:10px}
+.terminal-cashier-row .avatar{width:54px;height:54px;flex:none}
+.terminal-cashier-row>[data-action^="switch-cashier:"]{flex:1;justify-content:flex-start;text-align:left}
+@media(max-width:700px){.staff-terminal-identity .avatar{width:44px;height:44px}.terminal-cashier-row .avatar{width:48px;height:48px}}
