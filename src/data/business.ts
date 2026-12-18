@@ -1,6 +1,6 @@
 import {CafeClient,type Pending} from './client.ts';
 import {deployedConnection} from './deployment.ts';
-import type {Action,View} from '../domain/bill.ts';
+import type {Action,View,StaffProfile} from '../domain/bill.ts';
 
 export const companyMode=location.pathname.split('/').filter(Boolean).includes('isletme');
 export type CompanyInfo={name:string;address:string;phone:string;email:string;taxOffice:string;taxNumber:string};
@@ -30,6 +30,7 @@ export class BusinessClient extends CafeClient {
   localStorage.setItem(sessionKey,token);
  }
  async join(code:string){const token=await this.request<string>('cafe2_join',{p_code:code});localStorage.setItem(sessionKey,token);}
+ readStaffProfile(id:string){return this.request<StaffProfile>('cafe2_read_profile',{p_token:this.token,p_member:id});}
  seedMenu(){return this.request<View>('cafe2_seed_menu',{p_token:this.token});}
  invite(id:string){return this.request<string>('cafe2_invite',{p_token:this.token,p_member:id});}
  async logout(){

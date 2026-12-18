@@ -2,6 +2,7 @@ import {categories,mergeMenuProducts} from './catalog.ts';
 export {categories} from './catalog.ts';
 export type Role = 'manager' | 'cashier' | 'waiter';
 export interface Staff { id:string; name:string; role:Role; active?:boolean }
+export interface StaffProfile { address:string; phone:string; email:string; photo:string }
 export interface Product { id:string; name:string; category:string; price:number; active:boolean; icon:string; stock?:number|null }
 export interface Item { id:string; productId:string; name:string; price:number; qty:number; note:string; createdBy:string; createdByName?:string }
 export interface Payment { id:string; amount:number; method:'cash'|'card'; at:string; createdBy:string; createdByName?:string }
@@ -17,7 +18,7 @@ export type Action =
  | {type:'set_tables';count:number}
  | {type:'set_company_name';name:string}
  | {type:'set_company_details';info:{name:string;address:string;phone:string;email:string;taxOffice:string;taxNumber:string}}
- | {type:'set_member';member:Staff;remove?:boolean};
+ | {type:'set_member';member:Staff;remove?:boolean;profile?:StaffProfile};
 export const money=(n:number)=>new Intl.NumberFormat('tr-TR',{style:'currency',currency:'TRY',maximumFractionDigits:2}).format(n/100);
 export function parseMoney(value:string):number {
  const v=value.trim().replace(',','.');
