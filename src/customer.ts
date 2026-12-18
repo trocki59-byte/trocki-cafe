@@ -49,7 +49,7 @@ dialog.addEventListener('submit',event=>{
  try{
   const details=cleanGuestProfile(String(f.get('first')),String(f.get('last')),String(f.get('phone')));
   const unchanged=profile&&JSON.stringify(profile.details)===JSON.stringify(details);
-  if(isPickup&&!unchanged&&pickupDraft&&activePickup(pickupDraft))throw Error('Profilini değiştirmeden önce açık gel-al siparişinin tamamlanmasını bekle.');
+  if(isPickup&&!unchanged&&pickupOrdersForProfile().some(activePickup))throw Error('Profilini değiştirmeden önce açık gel-al siparişinin tamamlanmasını bekle.');
   saveProfile({id:unchanged?profile!.id:crypto.randomUUID(),details,history:unchanged?profile!.history:[]});if(!unchanged)pickupDraft=null;campaign=null;dialog.close();render();void loadCampaign();
  }catch(err){const n=form.querySelector('[role=alert]');if(n)n.textContent=msg(err);}
 });
@@ -65,7 +65,7 @@ dialog.addEventListener('click',event=>{
   }catch{if(state)state.textContent='Kurulum penceresi açılamadı. Tarayıcı menüsünü kullan.';}
  })();
  if(action==='delete')guestDialog('Yerel profil silinsin mi?','<p>Bu cihazdaki profil ve geçmiş silinir. Kasaya iletilmiş siparişler silinmez.</p><button type="button" class="button secondary" data-guest-dialog="confirm-delete">Sil</button><p class="form-error" role="alert"></p>');
- if(action==='confirm-delete'){try{if(isPickup&&pickupDraft&&activePickup(pickupDraft))throw Error('Açık sipariş tamamlanmadan profil silinemez.');saveProfile(null);pickupDraft=null;campaign=null;dialog.close();render();}catch{const n=dialog.querySelector('[role=alert]');if(n)n.textContent='Profil silinemedi. Açık siparişi veya tarayıcı ayarlarını kontrol et.';}}
+ if(action==='confirm-delete'){try{if(isPickup&&pickupOrdersForProfile().some(activePickup))throw Error('Açık sipariş tamamlanmadan profil silinemez.');saveProfile(null);pickupDraft=null;campaign=null;dialog.close();render();}catch{const n=dialog.querySelector('[role=alert]');if(n)n.textContent='Profil silinemedi. Açık siparişi veya tarayıcı ayarlarını kontrol et.';}}
 });
 
 const key=new URLSearchParams(location.hash.slice(1)).get('masa')||'';
@@ -85,7 +85,11 @@ type PickupDraft={id:string;shop:string;profileId:string;items:GuestItem[];total
 let pickupDrafts:PickupDraft[]=[];
 try{const a=JSON.parse(localStorage.getItem(pickupDraftKey)||'[]');if(Array.isArray(a))pickupDrafts=a;}catch{/* No saved pickup orders. */}
 const activePickup=(entry:PickupDraft)=>!entry.receipt||['waiting','preparing','ready'].includes(entry.receipt.status);
-let pickupDraft=pickupDrafts.find(d=>d.shop===pickupKey&&d.profileId===profile?.id&&!d.archived)||null;
+function pickupOrdersForProfile(){
+ return isPickup&&profile?pickupDrafts.filter(d=>d.shop===pickupKey&&d.profileId===profile!.id):[];
+}
+// Only an unconfirmed submission can interrupt the menu. Receipts are tracked separately.
+let pickupDraft=pickupOrdersForProfile().find(d=>!d.receipt&&!d.archived)||null;
 function storePickup(d:PickupDraft){
  pickupDrafts=[d,...pickupDrafts.filter(x=>x.id!==d.id)].slice(0,50);
  try{localStorage.setItem(pickupDraftKey,JSON.stringify(pickupDrafts));}catch{/* Keep current session working. */}
@@ -104,22 +108,50 @@ const pickupLabels:Record<PickupStatus,[string,string]>={
  cancelled:['Sipariş iptal edildi','Kafe siparişi iptal etti. Varsa kullanılan ödül iade edildi.'],
  expired:['Siparişin süresi doldu','Kafe süre içinde onaylamadı. Varsa kullanılan ödül iade edildi.']
 };
-function pickupResult(){
- const d=pickupDraft;if(!d)return '';
- if(!d.receipt)return `<section class="guest-panel" role="status"><h2>Sipariş kontrol ediliyor</h2><p>Tekrar denersen ikinci bir sipariş oluşmaz.</p>${button('Tekrar Dene','submit','button primary',sending)}</section>`;
- const [title,body]=pickupLabels[d.receipt.status];
- return `<section class="guest-panel guest-result" aria-live="polite"><h2>${title}</h2><p>${body}</p>
- <p>Sipariş kodu: <strong>${e(d.receipt.code)}</strong> · ${money(d.receipt.total)}${d.receipt.status==='delivered'?'':d.receipt.total?' · Teslimde ödeme':' · Ücretsiz'}</p>
- ${activePickup(d)?button('Durumu Yenile','status'):button('Yeni Gel-Al Siparişi','new','button primary')}</section>`;
+function pendingPickupResult(){
+ return `<section class="guest-panel" role="status"><h2>Sipariş kontrol ediliyor</h2><p>Tekrar denersen ikinci bir sipariş oluşmaz.</p>${button('Tekrar Dene','submit','button primary',sending)}</section>`;
+}
+function pickupActivityContent(){
+ const all=pickupOrdersForProfile().filter(d=>d.receipt);
+ if(!all.length)return '';
+ const rows=all.sort((a,b)=>Number(activePickup(b))-Number(activePickup(a))||b.date-a.date).slice(0,8);
+ return `<section class="guest-panel pickup-activity"><div class="guest-section-head"><h2>Gel-Al Siparişlerim</h2>${all.some(activePickup)?button('Durumu Yenile','status'):''}</div>
+ <div class="pickup-receipts">${rows.map(d=>{
+  const receipt=d.receipt!, [title,body]=pickupLabels[receipt.status];
+  const payment=receipt.status==='delivered'?'':receipt.total?' · Teslimde ödeme':' · Ücretsiz';
+  return `<article><h3>${title}</h3><p>Sipariş kodu: <strong>${e(receipt.code)}</strong> · ${money(receipt.total)}${payment}</p><small class="muted">${body}</small></article>`;
+ }).join('')}</div></section>`;
+}
+function paintPickupActivity(){
+ const el=root.querySelector<HTMLElement>('[data-pickup-activity]');
+ if(el)el.innerHTML=pickupActivityContent();
+}
+let pickupPolling=false,pickupCursor=0;
+function finishPickup(d:PickupDraft,receipt:PickupReceipt){
+ d.receipt=receipt;storePickup(d);
+ if(pickupDraft?.id===d.id){pickupDraft=null;cart.clear();error='';campaign=null;}
 }
 async function pickupStatus(){
- const d=pickupDraft;if(!isPickup||!d?.receipt||!activePickup(d)||document.hidden)return;
+ if(!isPickup||pickupPolling||sending||document.hidden)return;
+ const open=pickupOrdersForProfile().filter(d=>!d.archived&&(!d.receipt&&d===pickupDraft)||!!d.receipt&&activePickup(d));
+ if(!open.length)return;
+ pickupPolling=true;
+ const rows=open.length<=8?open:[...open.slice(pickupCursor),...open.slice(0,pickupCursor)].slice(0,8);
+ pickupCursor=open.length>8?(pickupCursor+8)%open.length:0;
+ let restored=false,delivered=false,changed=false;
  try{
-  const result=await guestRequest<PickupReceipt|null>('cafe2_pickup_status',{p_key:pickupKey,p_id:d.id});
-  if(result&&pickupDraft?.id===d.id&&d.receipt.status!==result.status){
-   d.receipt=result;storePickup(d);render();void loadCampaign();
-  }
- }catch{/* Network errors never mark the order as cancelled. */}
+  await Promise.all(rows.map(async d=>{
+   try{
+    const receipt=await guestRequest<PickupReceipt|null>('cafe2_pickup_status',{p_key:pickupKey,p_id:d.id});
+    if(!receipt||profile?.id!==d.profileId||receipt.status===d.receipt?.status)return;
+    changed=true;restored||=pickupDraft?.id===d.id;delivered||=receipt.status==='delivered';
+    finishPickup(d,receipt);
+   }catch{/* A lost connection does not close or cancel the order. */}
+  }));
+  if(restored){render();window.scrollTo(0,0);}
+  else if(changed)paintPickupActivity();
+  if(delivered||restored)void loadCampaign();
+ }finally{pickupPolling=false;}
 }
 root.addEventListener('submit',event=>{
  const form=event.target as HTMLFormElement;if(form.id!=='pickup-search-form')return;
@@ -213,9 +245,8 @@ function render(){
  const tools=`<div class="guest-entry-tools">${button(profile?'Profilim':'Müşteri Profili','profile')}${!isInstalled()?button('Telefona Ekle','install'):''}${isInstalled()&&menu&&!isPickup?button('Başka Masa QR’ı','scan'):''}${isPickup?`<a class="button secondary" href="${appUrl.href}#kafe-sec">Kafe Değiştir</a>${button('Masa QR’ı Okut','scan')}`:''}</div>`;
  const welcome=`<header class="guest-hero"><div class="guest-shell"><span class="guest-kicker">${isPickup?'GEL-AL':isKey?'MASADAN SİPARİŞ':'MÜŞTERİ MENÜSÜ'}</span><h1>${e(menu?.name||browsing?.name||'Troçki Kafe')}</h1>${isPickup?'<p>Gel-al · Siparişin adına hazırlanır.</p>':menu?`<p>Masa ${menu.table} · Menüden seç, siparişini kasaya gönder.</p>`:browsing?'<p>Bu kafenin menüsü telefonunda kayıtlı.</p>':'<p>Masanızdaki QR kodu ile menüyü açın.</p>'}</div></header>`;
  let main='';
- if(isPickup&&pickupDraft?.receipt)main=pickupResult();
- else if(!menu)main=`<section class="guest-panel"><h2>${loading?'Menü yükleniyor…':'Menü açılamadı'}</h2>${error?`<p role="alert">${e(error)}</p>`:''}${(isKey||isPickup)&&!loading?button('Tekrar Dene','refresh'):''}</section>`;
- else if(isPickup&&pickupDraft)main=pickupResult();
+ if(!menu)main=`<section class="guest-panel"><h2>${loading?'Menü yükleniyor…':'Menü açılamadı'}</h2>${error?`<p role="alert">${e(error)}</p>`:''}${(isKey||isPickup)&&!loading?button('Tekrar Dene','refresh'):''}</section>`;
+ else if(isPickup&&pickupDraft)main=pendingPickupResult();
  else{
   const list=products.filter(p=>categoryMatches(p,category)&&p.name.toLocaleLowerCase('tr').includes(query.toLocaleLowerCase('tr').trim()));
   const result=current?.status==='accepted'&&current.discount?.free&&current.discount.total===0
@@ -236,7 +267,7 @@ function render(){
   ${units?button(`Sepetim · ${units} adet · ${money(total)}`,'basket','button primary guest-bottom'):''}`;
   if(menu.acceptingOrders===false&&!current)main='<p role="status" class="guest-error">Kasa şu an bağlantıda değil. Menüyü inceleyebilirsin; sipariş için lütfen görevliye danış.</p>'+main;
    }
- if(error&&(menu||isPickup&&pickupDraft?.receipt))main=`<p class="guest-error" role="alert">${e(error)}</p>`+main;
+ if(error&&menu)main=`<p class="guest-error" role="alert">${e(error)}</p>`+main;
  if(!isKey&&!isPickup){
   main=pickupChooser()+`<section class="guest-panel"><h2>${browsing?'Masadan sipariş ver':'Masa QR kodunu okut'}</h2><p>${browsing?'Sipariş vermek veya başka bir kafenin menüsüne geçmek için masandaki QR kodunu okut.':'İlk kullanımda masanın üzerindeki QR kodunu kullan. Kafe bu telefonda hatırlanır.'}</p>${button('QR Kodunu Okut','scan','button primary wide')}</section>`;
   if(browsing){
@@ -248,7 +279,8 @@ function render(){
     <div class="guest-products">${list.map(p=>`<article class="guest-product"><div class="product-image${hasPackagingArt(p)?' packaged-drink-image':''}">${productMedia(p)}</div><div class="guest-product-content"><h3>${e(p.name)}</h3><strong>${money(p.price)}</strong></div></article>`).join('')||'<p>Bu aramada ürün bulunamadı.</p>'}</div></section>`;
   }
  }
- root.innerHTML=welcome+`<main class="guest-shell guest-main">${tools}${main}</main>`;
+ const tracking=isPickup?`<div data-pickup-activity aria-live="polite">${pickupActivityContent()}</div>`:'';
+ root.innerHTML=welcome+`<main class="guest-shell guest-main">${tools}${tracking}${main}</main>`;
 }
 async function loadMenu(){
  if(!isKey&&!isPickup){loading=!!savedCafe?.browseKey;render();await loadSavedCafe();return;}
@@ -274,7 +306,7 @@ async function checkStatus(){
 }
 async function submitPickup(withDiscount=false){
  if(!profile){showProfile();return;}
- if(sending||pickupDraft?.receipt||!menu)return;
+ if(sending||!menu)return;
  if(!pickupDraft){
   const {rows,total}=totals();
   if(!rows.length||menu.acceptingOrders===false)return;
@@ -286,17 +318,18 @@ async function submitPickup(withDiscount=false){
  const d=pickupDraft,details=profile.details;
  sending=true;error='';render();
  try{
-  d.receipt=await guestRequest<PickupReceipt>('cafe2_pickup_submit',{p_key:pickupKey,p_id:d.id,p_items:d.items,p_total:d.total,
+  const receipt=await guestRequest<PickupReceipt>('cafe2_pickup_submit',{p_key:pickupKey,p_id:d.id,p_items:d.items,p_total:d.total,
     p_first:details.first,p_last:details.last,p_phone:details.phone,...(d.proof?{p_proof:d.proof,p_net:d.net}:{})});
-  storePickup(d);cart.clear();campaign=null;
+  finishPickup(d,receipt);window.scrollTo(0,0);
  }catch(err){
   error=msg(err);
   if(['22023','55000'].includes((err as {code?:string})?.code||'')){
+   if(!cart.size)cart=new Map(d.items.map(i=>[i.productId,i.qty]));
    pickupDrafts=pickupDrafts.filter(x=>x.id!==d.id);pickupDraft=null;
    try{localStorage.setItem(pickupDraftKey,JSON.stringify(pickupDrafts));}catch{/* Keep the current session working. */}
    if((err as {code?:string}).code==='55000')menu.acceptingOrders=false;
   }
- }finally{sending=false;render();}
+ }finally{sending=false;render();if(d.receipt)void loadCampaign();}
 }
 async function submit(withDiscount=false){
  if(isPickup){await submitPickup(withDiscount);return;}
@@ -357,7 +390,7 @@ root.addEventListener('click',ev=>{
  else if(action==='submit-discount')void submit(true);
  else if(action==='campaign-refresh')void loadCampaign();
  else if(action==='status')void (isPickup?pickupStatus():checkStatus());
- else if(action==='new'){if(isPickup){if(pickupDraft){pickupDraft.archived=true;storePickup(pickupDraft);}pickupDraft=null;}else{current=null;remember();}cart.clear();error='';render();void loadCampaign();}
+ else if(action==='new'&&!isPickup){current=null;remember();cart.clear();error='';render();void loadCampaign();}
  else if(action==='basket')document.getElementById('guest-basket')?.scrollIntoView({behavior:'smooth'});
 });
 root.addEventListener('input',ev=>{

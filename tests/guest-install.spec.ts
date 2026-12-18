@@ -191,3 +191,70 @@ test('pickup order from a fresh phone needs no table and displays ready by refer
  await expect(page.getByRole('heading',{name:'Siparişin hazır'})).toBeVisible();
  await expect(page.getByRole('heading',{name:'Mola Cafe'})).toBeVisible();
 });
+
+test('confirmed pickup automatically clears the basket, returns to the menu and tracks two independent orders',async({page})=>{
+ const shop='e'.repeat(64);
+ const submissions:string[]=[];
+ const records=new Map<string,{status:string;code:string;total:number}>();
+ await page.addInitScript(()=>localStorage.setItem('trocki-cafe-guest-profile-v1',JSON.stringify({
+  id:'customer-test',details:{first:'Ada',last:'Deniz',phone:'05321112233'},history:[]
+ })));
+ await page.route('**/rest/v1/rpc/cafe2_pickup_menu',r=>r.fulfill({json:{name:'Deneme Kafe',products:[item],acceptingOrders:true}}));
+ await page.route('**/rest/v1/rpc/cafe2_pickup_submit',r=>{
+  const {p_id,p_total,p_items}=r.request().postDataJSON();
+  expect(p_items).toEqual([{productId:'cay',qty:1}]);
+  submissions.push(p_id);
+  const receipt={status:'waiting',code:submissions.length===1?'BIRINCI':'IKINCI',total:p_total};
+  records.set(p_id,receipt);
+  return r.fulfill({json:receipt});
+ });
+ await page.route('**/rest/v1/rpc/cafe2_pickup_status',r=>r.fulfill({json:records.get(r.request().postDataJSON().p_id)??null}));
+ await page.goto(clean+'#gelal='+shop);
+ const send=async()=>{
+  await page.getByRole('button',{name:'Sepete Ekle',exact:true}).click();
+  await page.getByRole('button',{name:'Gel-Al Siparişini Gönder',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Menü',exact:true})).toBeVisible();
+  await expect(page.getByText('Henüz ürün seçmedin.')).toBeVisible();
+ };
+ await send();
+ await expect(page.getByText('BIRINCI',{exact:true})).toBeVisible();
+ await send();
+ await expect(page.getByText('IKINCI',{exact:true})).toBeVisible();
+ expect(submissions).toHaveLength(2);expect(submissions[0]).not.toBe(submissions[1]);
+ records.get(submissions[0])!.status='ready';
+ await page.getByRole('button',{name:'Durumu Yenile',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Siparişin hazır',exact:true})).toBeVisible();
+ await expect(page.getByText('BIRINCI',{exact:true})).toBeVisible();
+ await page.reload();
+ for(const code of ['BIRINCI','IKINCI'])await expect(page.getByText(code,{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Sepete Ekle',exact:true})).toBeVisible();
+});
+
+test('a rejected pickup submission keeps the basket and never announces success',async({page})=>{
+ await page.addInitScript(()=>localStorage.setItem('trocki-cafe-guest-profile-v1',JSON.stringify({id:'profile',details:{first:'Ada',last:'Deniz',phone:'05321112233'},history:[]})));
+ await page.route('**/rest/v1/rpc/cafe2_pickup_menu',r=>r.fulfill({json:{name:'Deneme Kafe',products:[item],acceptingOrders:true}}));
+ await page.route('**/rest/v1/rpc/cafe2_pickup_submit',r=>r.fulfill({status:400,json:{code:'22023',message:'Stok değişti.'}}));
+ await page.goto(clean+'#gelal='+'d'.repeat(64));
+ await page.getByRole('button',{name:'Sepete Ekle',exact:true}).click();
+ await page.getByRole('button',{name:'Gel-Al Siparişini Gönder',exact:true}).click();
+ await expect(page.getByRole('alert')).toContainText('Stok değişti.');
+ await expect(page.locator('#guest-basket')).toContainText('1 × Demleme Çay');
+ await expect(page.getByRole('heading',{name:'Sipariş kasaya ulaştı'})).toHaveCount(0);
+});
+
+test('an accepted pickup with a dropped response is recovered without sending it twice',async({page})=>{
+ const code='TESTBAG';
+ let orderId='',sent=0;
+ await page.addInitScript(()=>localStorage.setItem('trocki-cafe-guest-profile-v1',JSON.stringify({id:'profile',details:{first:'Ada',last:'Deniz',phone:'05321112233'},history:[]})));
+ await page.route('**/rest/v1/rpc/cafe2_pickup_menu',r=>r.fulfill({json:{name:'Deneme Kafe',products:[item],acceptingOrders:true}}));
+ await page.route('**/rest/v1/rpc/cafe2_pickup_submit',r=>{
+  orderId=r.request().postDataJSON().p_id;sent++;return r.abort('connectionreset');
+ });
+ await page.route('**/rest/v1/rpc/cafe2_pickup_status',r=>r.fulfill({json:r.request().postDataJSON().p_id===orderId?{status:'waiting',code,total:4000}:null}));
+ await page.goto(clean+'#gelal='+'d'.repeat(64));
+ await page.getByRole('button',{name:'Sepete Ekle',exact:true}).click();
+ await page.getByRole('button',{name:'Gel-Al Siparişini Gönder',exact:true}).click();
+ await expect(page.getByText(code,{exact:true})).toBeVisible({timeout:9000});
+ await expect(page.getByText('Henüz ürün seçmedin.')).toBeVisible();
+ expect(sent).toBe(1);
+});
