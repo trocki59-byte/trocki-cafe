@@ -33,3 +33,12 @@ export function rememberPickupIfFirst(key:string){
  if(!validPickupKey(key))return;
  try{if(!validPickupKey(localStorage.getItem(pickupPreference)||''))localStorage.setItem(pickupPreference,key);}catch{/* An explicit installation link still works. */}
 }
+
+// Recovery accepts only this app's café install links, never a staff or table QR.
+export function readPickupInstallQr(raw:string,base:string){
+ try{
+  const candidate=new URL(raw.trim()),home=guestAppUrl(base);
+  if(candidate.username||candidate.password||candidate.origin!==home.origin||candidate.pathname!==home.pathname)return null;
+  return readPickupEntry(candidate)||null;
+ }catch{return null;}
+}

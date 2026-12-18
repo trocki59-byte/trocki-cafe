@@ -314,3 +314,29 @@ test('delivered pickups leave the live menu and remain accessible in the order a
  await expect(archive.getByText('ARSIV123',{exact:true})).toBeVisible();
  await expect(archive.getByText('Teslim edildi',{exact:true})).toBeVisible();
 });
+
+test('an unlinked installed shortcut reconnects using the cafe link and opens its menu on later launch',async({page})=>{
+ const code='e'.repeat(64);
+ await page.addInitScript(()=>Object.defineProperty(navigator,'standalone',{value:true}));
+ await page.route('**/rest/v1/rpc/cafe2_pickup_menu',r=>{
+  expect(r.request().postDataJSON()).toEqual({p_key:code});
+  return r.fulfill({json:{name:'Mola Cafe',products:[item],acceptingOrders:true}});
+ });
+ await page.goto(clean);
+ await expect(page.getByRole('button',{name:'Kurulum QR’ını Okut'})).toBeVisible();
+ await page.getByRole('button',{name:'Bağlantıyı Gir'}).click();
+ await page.getByLabel('Gel-Al bağlantısı').fill('https://other.test/isletme/musteri/?kafe='+code);
+ await page.getByRole('button',{name:'Menüyü Aç',exact:true}).click();
+ await expect(page.getByRole('alert')).toContainText('müşteri bağlantısını kullan');
+ await page.getByLabel('Gel-Al bağlantısı').fill(clean+'?kur=1#gelal='+code);
+ await page.getByRole('button',{name:'Menüyü Aç',exact:true}).click();
+ await expect(page).toHaveURL(clean+'?kafe='+code);
+ await expect(page.getByRole('heading',{name:'Mola Cafe',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Kurulum QR’ını Okut'})).toHaveCount(0);
+ await expect(page.getByRole('heading',{name:'Sepetim',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Menüyü Aç',exact:true})).toBeVisible();
+ await page.goto(clean);
+ await expect(page.getByRole('heading',{name:'Mola Cafe',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Demleme Çay',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Kurulum QR’ını Okut'})).toHaveCount(0);
+});

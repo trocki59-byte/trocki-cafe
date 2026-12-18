@@ -8,9 +8,14 @@ const base=new URL(import.meta.env.BASE_URL,document.baseURI).href;
 const guest=guestAppUrl(base);
 if(location.pathname===guest.pathname){
  const current=new URL(location.href), shop=readPickupEntry(current,rememberedPickup());
+ // Choose the café manifest before attaching rel=manifest: do not fetch a
+ // generic start URL first, which an installed shortcut may retain.
+ const manifest=document.querySelector<HTMLLinkElement>('link[data-customer-manifest], link[rel="manifest"]');
+ if(manifest){
+  if(shop){manifest.crossOrigin='anonymous';manifest.href=pickupManifestUrl(deployedConnection.url,shop);}
+  manifest.rel='manifest';
+ }
  if(shop){
-  const manifest=document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
-  if(manifest){manifest.crossOrigin='anonymous';manifest.href=pickupManifestUrl(deployedConnection.url,shop);}
   if(new URLSearchParams(current.hash.slice(1)).has('gelal')){
    // Previously printed QR codes keep working; canonical links carry the cafe into installation.
    history.replaceState(null,'',pickupShopUrl(base,shop,current.searchParams.get('kur')==='1'));

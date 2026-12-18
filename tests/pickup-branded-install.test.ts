@@ -13,3 +13,12 @@ test('dedicated cafe installers preserve their own identity and ignore another c
  assert.equal(readPickupEntry(url('isletme/musteri/?kafe='+b+'#masa='+a),a),'');
  assert.equal(pickupManifestUrl('https://api.example.test',b),'https://api.example.test/functions/v1/cafe-pickup-manifest?kafe='+b);
 });
+
+test('the existing shortcut can reconnect using only its own public cafe installation QR',async()=>{
+ const {readPickupInstallQr}=await import('../src/data/pickup.ts');
+ assert.equal(readPickupInstallQr(base+'isletme/musteri/?kafe='+a+'&kur=1',base),a);
+ assert.equal(readPickupInstallQr(base+'isletme/musteri/?kur=1#gelal='+b,base),b);
+ assert.equal(readPickupInstallQr(base+'isletme/musteri/?kafe='+a+'#masa='+b,base),null);
+ assert.equal(readPickupInstallQr('https://other.test/trocki-cafe/isletme/musteri/?kafe='+a,base),null);
+ assert.equal(readPickupInstallQr(base+'isletme/?kur=1#cihaz='+a,base),null);
+});

@@ -1,5 +1,8 @@
 import {guestAppUrl,readGuestTableQr} from './guest-qr.ts';
-export async function scanTable(dialog:HTMLDialogElement,base:string){
+import {pickupShopUrl,readPickupInstallQr} from '../data/pickup.ts';
+export async function scanTable(dialog:HTMLDialogElement,base:string){return scanGuest(dialog,base,false);}
+export async function scanPickupInstall(dialog:HTMLDialogElement,base:string){return scanGuest(dialog,base,true);}
+async function scanGuest(dialog:HTMLDialogElement,base:string,pickup:boolean){
  const status=dialog.querySelector<HTMLElement>('[role=status]')!,video=dialog.querySelector<HTMLVideoElement>('video')!;
  let stream:MediaStream|null=null,frame=0,stopped=false;
  const stop=()=>{stopped=true;cancelAnimationFrame(frame);stream?.getTracks().forEach(track=>track.stop());video.srcObject=null;document.removeEventListener('visibilitychange',hide);window.removeEventListener('pagehide',stop);};
@@ -15,7 +18,7 @@ export async function scanTable(dialog:HTMLDialogElement,base:string){
   if(stopped)return;
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
   if(!ctx)throw Error();
-  status.textContent='Masa QR kodunu çerçeveye tut.';
+  status.textContent=pickup?'Gel-Al kurulum QR kodunu çerçeveye tut.':'Masa QR kodunu çerçeveye tut.';
   let last=0;
   const tick=(now:number)=>{
    if(stopped||!dialog.open)return;
@@ -25,13 +28,17 @@ export async function scanTable(dialog:HTMLDialogElement,base:string){
     ctx.drawImage(video,0,0,canvas.width,canvas.height);
     const qr=decode(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height,{inversionAttempts:'attemptBoth'});
     if(qr){
-     const code=readGuestTableQr(qr.data,base);
-     if(code){const u=guestAppUrl(base);u.hash='masa='+code;dialog.close();if(u.href!==location.href){location.assign(u.href);}return;}
-     status.textContent='Bu bir Troçki Kafe masa QR kodu değil.';
+     const code=pickup?readPickupInstallQr(qr.data,base):readGuestTableQr(qr.data,base);
+     if(code){
+      const u=guestAppUrl(base);u.hash='masa='+code;dialog.close();
+      if(pickup)location.replace(pickupShopUrl(base,code));else if(u.href!==location.href)location.assign(u.href);
+      return;
+     }
+     status.textContent=pickup?'Bu bir Gel-Al kurulum QR kodu değil.':'Bu bir Troçki Kafe masa QR kodu değil.';
     }
    }
    frame=requestAnimationFrame(tick);
   };
   frame=requestAnimationFrame(tick);
- }catch{if(!stopped&&dialog.open){stop();status.textContent='Kamera açılamadı. Kameraya izin ver ya da telefonun normal kamerasıyla masa QR kodunu okut.';}}
+ }catch{if(!stopped&&dialog.open){stop();status.textContent=pickup?'Kamera açılamadı. Kameraya izin ver veya aşağıya Gel-Al bağlantısını yapıştır.':'Kamera açılamadı. Kameraya izin ver ya da telefonun normal kamerasıyla masa QR kodunu okut.';}}
 }

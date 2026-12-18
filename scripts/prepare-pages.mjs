@@ -27,7 +27,7 @@ const guestDir=resolve(businessDir,'musteri');
 mkdirSync(guestDir,{recursive:true});
 writeFileSync(resolve(guestDir,'index.html'),businessEntry
  .replace('href="../"','href="../../"')
- .replace('href="./isletme/manifest.webmanifest"','href="./isletme/musteri/manifest.webmanifest"')
+ .replace('rel="manifest" href="./isletme/manifest.webmanifest"','data-customer-manifest href="./isletme/musteri/manifest.webmanifest"')
  .replaceAll('Troçki Kafe · İşletme','Troçki Kafe · Masa Menüsü')
  .replace('Troçki Kafe İşletme','Troçki Kafe Menü'));
 const guestManifest={...manifest,name:'Troçki Kafe · Masa Menüsü',short_name:'Kafe Menü',id:'./',scope:'./',start_url:'./',icons:manifest.icons.map(icon=>({...icon,src:'../'+icon.src}))};

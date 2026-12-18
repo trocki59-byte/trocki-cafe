@@ -3,7 +3,7 @@ import {isInstalled,registerInstallation,requestInstallation} from './pwa/instal
 import {guestAppUrl} from './pwa/guest-qr.ts';
 import {guestRequest,type GuestMenu,type GuestProduct,type GuestItem,type GuestOrderStatus} from './data/guest.ts';
 import {disablePickupPush,enablePickupPush,pushState,syncPickupPush} from './pwa/pickup-push.ts';
-import {readPickupEntry,rememberedPickup,rememberPickupIfFirst,type PickupReceipt,type PickupStatus} from './data/pickup.ts';
+import {pickupShopUrl,readPickupInstallQr,readPickupEntry,rememberedPickup,rememberPickupIfFirst,type PickupReceipt,type PickupStatus} from './data/pickup.ts';
 import {money,type Product} from './domain/bill.ts';
 import {categoryMatches,packageTabs,hasPackagingArt,productMedia} from './ui/product-media.ts';
 import {escape as e,icon} from './ui/icons.ts';
@@ -45,7 +45,16 @@ function showProfile(){
  ${d?`<h3>Bu cihazdaki siparişler</h3><ul class="guest-history">${h}</ul><button type="button" class="button secondary" data-guest-dialog="delete">Profili ve Yerel Geçmişi Sil</button>`:''}`);
 }
 dialog.addEventListener('submit',event=>{
- const form=event.target as HTMLFormElement;if(form.id!=='guest-profile-form')return;event.preventDefault();
+ const form=event.target as HTMLFormElement;
+ if(form.id==='pickup-reconnect-form'){
+  event.preventDefault();
+  const code=readPickupInstallQr(String(new FormData(form).get('link')||''),base);
+  if(code){dialog.close();location.replace(pickupShopUrl(base,code));return;}
+  const warning=form.querySelector('[role=alert]');
+  if(warning)warning.textContent='Gel-Al Ayarları’ndaki müşteri bağlantısını kullan. Masa veya personel bağlantısı olmaz.';
+  return;
+ }
+ if(form.id!=='guest-profile-form')return;event.preventDefault();
  const f=new FormData(form);
  try{
   const details=cleanGuestProfile(String(f.get('first')),String(f.get('last')),String(f.get('phone')));
@@ -75,6 +84,7 @@ const storageKey='trocki-cafe-guest:'+key;
 const pickupDraftKey='trocki-cafe-pickup-orders-v1';
 const pickupKey=readPickupEntry(new URL(location.href),rememberedPickup());
 const isPickup=Boolean(pickupKey);
+let showPickupSetup=isPickup&&!isInstalled()&&new URLSearchParams(location.search).get('kur')==='1';
 type PickupDraft={id:string;shop:string;profileId:string;items:GuestItem[];total:number;proof?:string;net?:number;receipt?:PickupReceipt;date:number;archived?:boolean};
 let pickupDrafts:PickupDraft[]=[];
 try{const a=JSON.parse(localStorage.getItem(pickupDraftKey)||'[]');if(Array.isArray(a))pickupDrafts=a;}catch{/* No saved pickup orders. */}
@@ -89,7 +99,7 @@ function storePickup(d:PickupDraft){
  try{localStorage.setItem(pickupDraftKey,JSON.stringify(pickupDrafts));}catch{/* Keep current session working. */}
 }
 function pickupStart(){
- return '<section class="guest-panel"><h2>Gel-Al</h2><p>Kafenin kendi kurulum karekodunu telefon kamerasıyla okut veya işletmenin verdiği bağlantıyı aç.</p></section>';
+ return `<section class="guest-panel"><h2>Gel-Al Menünü Aç</h2><p>Bu simge henüz bir kafeye bağlı değil. Kafenin Gel-Al kurulum QR’ını uygulama içinden bir kez okut.</p><div class="button-row">${button('Kurulum QR’ını Okut','pickup-reconnect','button primary')}${button('Bağlantıyı Gir','pickup-link','button secondary')}</div></section>`;
 }
 const pickupLabels:Record<PickupStatus,[string,string]>={
  waiting:['Sipariş kasaya ulaştı','Siparişin hazır olduğunda burada görünür. Ödemeyi teslimde yapabilirsin.'],
@@ -268,7 +278,7 @@ function render(){
  const browsing=!isKey?savedCafe:null;
  const products=(menu?.products||browsing?.products||[]).map(p=>({...p,active:true} satisfies Product));
  const groups=['Tümü',...packageTabs(products),...new Set(products.map(p=>p.category))];
- const tools=`<div class="guest-entry-tools">${button(profile?'Profilim':'Müşteri Profili','profile')}${!isInstalled()&&(isPickup||isKey)?button('Telefona Ekle','install'):''}${isInstalled()&&menu&&!isPickup?button('Başka Masa QR’ı','scan'):''}</div>`;
+ const tools=`<div class="guest-entry-tools">${isPickup&&menu&&!pickupDraft?button('Menüyü Aç','pickup-menu','button primary'):''}${button(profile?'Profilim':'Müşteri Profili','profile')}${!isInstalled()&&(isPickup||isKey)?button('Telefona Ekle','install'):''}${isInstalled()&&menu&&!isPickup?button('Başka Masa QR’ı','scan'):''}</div>`;
  const welcome=`<header class="guest-hero"><div class="guest-shell"><span class="guest-kicker">${isPickup?'GEL-AL':isKey?'MASADAN SİPARİŞ':'MÜŞTERİ MENÜSÜ'}</span><h1>${e(menu?.name||browsing?.name||'Troçki Kafe')}</h1>${isPickup?'<p>Gel-al · Siparişin adına hazırlanır.</p>':menu?`<p>Masa ${menu.table} · Menüden seç, siparişini kasaya gönder.</p>`:browsing?'<p>Bu kafenin menüsü telefonunda kayıtlı.</p>':'<p>Masanızdaki QR kodu ile menüyü açın.</p>'}</div></header>`;
  let main='';
  if(!menu)main=`<section class="guest-panel"><h2>${loading?'Menü yükleniyor…':'Menü açılamadı'}</h2>${error?`<p role="alert">${e(error)}</p>`:''}${(isKey||isPickup)&&!loading?button('Tekrar Dene','refresh'):''}</section>`;
@@ -280,7 +290,7 @@ function render(){
     :current?.status?statuses[current.status]:null;
   if(result)main=`<section class="guest-panel guest-result"><span class="guest-result-icon">${icon(current?.status==='accepted'?'check':'receipt',30)}</span><h2>${e(result[0])}</h2><p>${e(result[1])}</p><p>Masa ${menu.table} · ${money(current!.discount?.total??current!.total)}${current!.discount?(current!.discount.free?' · Üye hediyesi':' · Üye indirimi'):''}</p>${current?.status==='waiting'?button('Durumu Yenile','status'):button('Yeni Sipariş','new','button primary')}</section>`;
   else if(current)main=`<section class="guest-panel guest-result"><h2>Sipariş kontrol ediliyor</h2><p>Aynı siparişi tekrar denemek ikinci bir kayıt oluşturmaz.</p><p>${money(current.total)}</p>${button(sending?'Gönderiliyor…':'Tekrar Dene','submit','button primary',sending)}</section>`;
-  else main=`<section class="guest-menu"><div class="guest-section-head"><h2>Menü</h2>${button('Menüyü Yenile','refresh','button secondary',loading)}</div>
+  else main=`<section class="guest-menu"${isPickup?' id="pickup-menu"':''}><div class="guest-section-head"><h2>Menü</h2>${button('Menüyü Yenile','refresh','button secondary',loading)}</div>
   <label class="search">${icon('search',18)}<input id="guest-search" type="search" aria-label="Ürün ara" placeholder="Ürün ara…" value="${e(query)}"/></label>
   <div class="category-tabs">${groups.map(g=>button(g,'group:'+g,g===category?'active':'')).join('')}</div>
   <div class="guest-products">${list.map(p=>{
@@ -322,7 +332,7 @@ async function loadMenu(){
   error='';
  }
  catch(err){error=msg(err);}
- finally{loading=false;render();void loadCampaign();}
+ finally{loading=false;render();if(menu&&showPickupSetup){showPickupSetup=false;installGuide();}void loadCampaign();}
 }
 async function checkStatus(){
  if(!current?.status||current.status!=='waiting'||document.hidden)return;
@@ -402,6 +412,12 @@ root.addEventListener('click',ev=>{
   }).catch(installGuide);
  }else if(action==='profile')showProfile();
  else if(action==='push-on'||action==='push-off'||action==='push-retry')void setPickupPush(action);
+ else if((action==='pickup-reconnect'||action==='pickup-link')&&!isPickup&&!isKey){
+  const form='<form id="pickup-reconnect-form"><label class="field">Gel-Al bağlantısı<input name="link" type="url" inputmode="url" required /></label><button type="submit" class="button primary wide">Menüyü Aç</button><p class="form-error" role="alert"></p></form>';
+  const camera=action==='pickup-reconnect';
+  guestDialog('Gel-Al Menüsünü Bağla',(camera?'<video autoplay muted playsinline class="guest-scan-video"></video><p role="status">Kamera açılıyor…</p>':'<p>İşletmenin verdiği Gel-Al bağlantısını yapıştır.</p>')+form);
+  if(camera)void import('./pwa/guest-scan.ts').then(m=>{if(dialog.open&&dialog.querySelector('video'))return m.scanPickupInstall(dialog,base);});
+ }
  else if(action==='scan'){
   guestDialog('Masa QR Kodunu Okut','<video autoplay muted playsinline class="guest-scan-video"></video><p role="status">Kamera açılıyor…</p>');
   void import('./pwa/guest-scan.ts').then(m=>{if(dialog.open&&dialog.querySelector('video'))return m.scanTable(dialog,base);});
@@ -414,6 +430,7 @@ root.addEventListener('click',ev=>{
  }else if(action.startsWith('minus:')){
   const id=action.slice(6),count=cart.get(id)||0;if(count<=1)cart.delete(id);else cart.set(id,count-1);render();
  }else if(action.startsWith('group:')){category=action.slice(6);render();}
+ else if(action==='pickup-menu')document.getElementById('pickup-menu')?.scrollIntoView({behavior:'smooth',block:'start'});
  else if(action==='refresh')void loadMenu();
  else if(action==='submit')void submit();
  else if(action==='submit-discount')void submit(true);
@@ -432,7 +449,7 @@ document.title=isPickup?'Troçki Kafe · Gel-Al':'Troçki Kafe · Müşteri Men�
 registerInstallation();
 window.addEventListener('appinstalled',render);
 window.addEventListener('hashchange',()=>location.reload());
-if(!isKey&&!isInstalled()&&new URLSearchParams(location.search).get('kur')==='1')installGuide();
+if(!isKey&&!isPickup&&!isInstalled()&&new URLSearchParams(location.search).get('kur')==='1')installGuide();
 void loadMenu();
 if(isPickup){void pickupStatus();syncPushInBackground();}
 setInterval(()=>void (isPickup?pickupStatus():checkStatus()),4500);
