@@ -21,10 +21,7 @@ export class CafeClient {
   if(!session.session)return null;this.userId=session.session.user.id;
   const {data,error}=await this.supabase.rpc('cafe_snapshot');if(error)throw Error(error.message);return data as View;
  }
- async login(email:string,password:string){const {error}=await this.supabase!.auth.signInWithPassword({email,password});if(error)throw Error('Giriş yapılamadı. E-posta ve şifrenizi kontrol edin.');}
  async sendLoginLink(email:string){if(!this.supabase)throw Error('Önce bağlantı ayarlarını tamamlayın.');const {error}=await this.supabase.auth.signInWithOtp({email,options:{shouldCreateUser:false,emailRedirectTo:new URL('./',location.href).href}});if(error)throw Error('Giriş bağlantısı gönderilemedi. E-posta adresinizi kontrol edip daha sonra tekrar deneyin.');}
- async sendPasswordReset(email:string){if(!this.supabase)throw Error('Önce bağlantı ayarlarını tamamlayın.');const {error}=await this.supabase.auth.resetPasswordForEmail(email,{redirectTo:new URL('./',location.href).href});if(error)throw Error('Şifre sıfırlama bağlantısı gönderilemedi. Daha sonra tekrar deneyin.');}
- async changePassword(password:string){if(!this.supabase)throw Error('Önce giriş yapın.');const {error}=await this.supabase.auth.updateUser({password});if(error)throw Error(error.message);}
  async logout(){if(this.supabase){const {error}=await this.supabase.auth.signOut();if(error)throw error;}}
  async send(action:Action):Promise<View>{if(this.pending)throw Error('Önce bekleyen işlemi tekrar deneyin.');return this.perform({action,id:crypto.randomUUID(),userId:this.userId});}
  async retry():Promise<View>{const p=this.pending;if(!p||p.userId!==this.userId)throw Error('Bekleyen işlem bulunamadı.');return this.perform(p);}

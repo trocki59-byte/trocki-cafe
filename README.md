@@ -6,7 +6,7 @@ Türkçe, kurulum gerektirmeyen kafe yönetimi. Telefon, tablet ve kasa için ma
 
 **GitHub Pages:** Hem **GitHub Actions** hem de **Deploy from a branch → main → / (root)** desteklenir. `main` dalına gönderilen değişiklikler test edilip yayınlanır. Kök dizindeki `index.html` ve yayın dosyaları derlenmiş çıktıdır; geliştirme HTML girişi `app.html` dosyasıdır. `npm run build` her iki yayın yöntemini aynı dosyalarla günceller. Kaynak TypeScript dosyaları doğrudan ziyaretçiye çalıştırılmaz.
 
-Yayınlanan uygulama `trocki-cafe` Supabase projesine hazır bağlıdır; yeni cihazlarda personel giriş ekranı açılır. Proje URL ve yayınlanabilir anahtar `src/data/deployment.ts` içindedir; bunlar tarayıcıya açık bağlantı bilgileridir. Secret / service_role anahtarı bulunmaz. Başka bir kafe için aşağıdaki kurulum adımları izlenip Bağlantı Ayarları üzerinden ayrı proje seçilebilir. Deneme modu Bağlantı Ayarları içinden açılabilir; demo verileri sadece o cihazda saklanır ve gerçek sisteme aktarılmaz.
+Yayınlanan uygulama `trocki-cafe` Supabase projesine hazır bağlıdır; yeni cihazlarda yalnızca e-posta ile giriş ekranı açılır. Kayıtlı personel e-postasına gelen güvenli bağlantı aynı cihazda açılır; uygulamada şifre sorulmaz. Proje URL ve yayınlanabilir anahtar `src/data/deployment.ts` içindedir; bunlar tarayıcıya açık bağlantı bilgileridir. Secret / service_role anahtarı bulunmaz. Başka bir kafe için aşağıdaki kurulum adımları izlenip Bağlantı Ayarları üzerinden ayrı proje seçilebilir. Deneme modu Bağlantı Ayarları içinden açılabilir; demo verileri sadece o cihazda saklanır ve gerçek sisteme aktarılmaz.
 
 ## Ortak kasa ve garson sistemi
 
@@ -21,7 +21,7 @@ values ('KULLANICI_UUID', 'Yönetici', 'manager');
 ```
 
 5. Projenin Connect / API Keys bölümünden proje URL'sini ve **publishable** anahtarını alın. Uygulama → Kurulum Rehberi → Proje Bilgilerini Gir üzerinden **her cihazda** aynı bilgileri kaydedin. Eski `anon` anahtarı da desteklenir. **Secret / service_role kullanılmaz.**
-6. Personel hesabıyla giriş yapın. Yeni personelleri Authentication bölümünde oluşturduktan sonra uygulamadaki **Ayarlar → Personel Ekle** alanında UUID, ad ve yetki girin. Genel kullanıcı kaydını Supabase Authentication ayarlarından kapatabilirsiniz.
+6. Kayıtlı personel e-postasını girin ve gelen giriş bağlantısını aynı cihazda açın. Yeni personelleri Authentication bölümünde oluşturduktan sonra uygulamadaki **Ayarlar → Personel Ekle** alanında UUID, ad ve yetki girin. Genel kullanıcı kaydını Supabase Authentication ayarlarından kapatabilirsiniz.
 7. İki ayrı cihaz veya tarayıcı oturumunda garsonun masaya sipariş eklemesini ve kasada en geç yaklaşık 3 saniye sonra görünmesini kontrol edin. Parçalı ve tam ödeme sonrası kalan bakiyeyi ve masanın kapanmasını doğrulayın.
 
 İsterseniz proje adresi ve yayınlanabilir anahtar `.env.example` üzerinden build sırasında sabitlenebilir. Bu değerler herkese açık ön yüz yapılandırmasıdır; güvenlik SQL'deki personel yetkilerinden gelir. Şifre veya yönetici anahtarını kaynak dosyalara koymayın.
