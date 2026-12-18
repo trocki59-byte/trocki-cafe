@@ -54,3 +54,8 @@ dialog.staff-photo-dialog{box-sizing:border-box;width:min(calc(100% - 24px),540p
 
 .mola-cafe-frame--landscape{display:block;width:100%;padding:0;margin:0;border:0;border-radius:0;overflow:hidden;aspect-ratio:3 / 1;max-height:min(46vh,520px);align-self:stretch}
 .mola-cafe-frame--landscape img{width:100%;height:100%;max-height:none;object-fit:cover;object-position:center}
+
+.product-image.packaged-drink-image{display:flex;align-items:center;justify-content:center;background:#fff;container-type:size}
+.product-image.packaged-drink-image .drink-pack-shot{display:block;width:min(100cqw,100cqh);aspect-ratio:1;background-image:url('/images/icecek-ambalajlari.webp');background-repeat:no-repeat;background-size:400% 400%;background-position:var(--pack-x) var(--pack-y)}
+.product-image.packaged-drink-image .drink-pack-photo{width:100%;height:100%;object-fit:contain;display:block}
+.product-image.packaged-drink-image .drink-pack-shot--extra{background-image:url('/images/markali-kutular-ve-maden-sulari.webp')}
