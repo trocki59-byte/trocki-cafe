@@ -1,0 +1,2 @@
+# Kayıtlı müşteri eşleştirmesi
+Üye olmayan kişiler siparişe devam edebilir. İsteyen kişi siparişini ad, soyad ve telefon ile profilinden gönderir. İlk kabul edilen siparişte ilgili işletmeye özgü eşleştirme kaydı oluşturulur. Sonraki eşleşme sadece yetkili kasa/yönetici kuyruğunda gösterilir. Bu kimlik doğrulama veya indirim yetkisi değildir. Geçmiş başka cihazdan telefonla açılamaz, müşteri API'si kayıtlı olup olmadığını açıklamaz. Kasaya açık telefon/ad dizini eklenmez, veritabanı yalnızca eşleştirme özeti saklar.

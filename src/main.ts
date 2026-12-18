@@ -103,10 +103,15 @@ let guestOrders:GuestOrder[]=[];
 let guestQueueOwner='',guestQueueBusy=false;
 let guestQueueError='';
 function guestQueueReady(){return Boolean(business&&view&&canPay());}
+function guestCustomerLabel(order:GuestOrder){
+ if(order.customerMatch==='registered')return '<span class="status-tag">Kayıtlı müşteri</span>';
+ if(order.customerMatch==='new')return '<span class="status-tag">İlk kayıtlı sipariş</span>';
+ return '';
+}
 function guestQueueContent(){
  if(guestQueueError)return `<p class="muted" role="status">${e(guestQueueError)}</p>`;
  if(!guestOrders.length)return '<p class="muted">Bekleyen QR siparişi yok.</p>';
- return `<div class="guest-inbox">${guestOrders.map(o=>`<article class="guest-inbox-card"><div class="section-top"><h3>Masa ${o.table}</h3><strong>${money(o.total)}</strong></div><ul>${o.items.map(x=>`<li>${x.qty} × ${e(x.name)}${x.note?` <small>(${e(x.note)})</small>`:''}</li>`).join('')}</ul><div class="button-row">${btn('Adisyona Ekle',`guest-accept:${e(o.id)}`,'button primary')}${btn('Reddet',`guest-reject:${e(o.id)}`,'button secondary')}</div></article>`).join('')}</div>`;
+ return `<div class="guest-inbox">${guestOrders.map(o=>`<article class="guest-inbox-card"><div class="section-top"><h3>Masa ${o.table}</h3><strong>${money(o.total)}</strong></div>${guestCustomerLabel(o)}<ul>${o.items.map(x=>`<li>${x.qty} × ${e(x.name)}${x.note?` <small>(${e(x.note)})</small>`:''}</li>`).join('')}</ul><div class="button-row">${btn('Adisyona Ekle',`guest-accept:${e(o.id)}`,'button primary')}${btn('Reddet',`guest-reject:${e(o.id)}`,'button secondary')}</div></article>`).join('')}</div>`;
 }
 function paintGuestQueue(){
  document.querySelectorAll<HTMLElement>('[data-guest-count]').forEach(el=>{el.hidden=!guestOrders.length;el.textContent=' · '+guestOrders.length;});

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {cleanGuestProfile,rememberGuestOrder} from '../src/data/guest-profile.ts';
-test('yalnız telefonla SMS göndermeden yerel profil oluşturur',()=>{
- assert.deepEqual(cleanGuestProfile('0532 111 22 33'),{phone:'05321112233'});
- assert.throws(()=>cleanGuestProfile(''));
- assert.throws(()=>cleanGuestProfile('123'));
+test('ad, soyad ve telefonla SMS göndermeden yerel profil oluşturur',()=>{
+ assert.deepEqual(cleanGuestProfile('Ada','Deniz','0532 111 22 33'),{first:'Ada',last:'Deniz',phone:'05321112233'});
+ assert.throws(()=>cleanGuestProfile('','Deniz','05321112233'));
+ assert.throws(()=>cleanGuestProfile('Ada','Deniz','123'));
 });
 test('geçmiş aynı siparişi tekrar eklemez ve son 30 siparişi tutar',()=>{
  let h:Parameters<typeof rememberGuestOrder>[0]=[];

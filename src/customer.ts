@@ -30,8 +30,10 @@ function showProfile(){
  const d=profile?.details;
  const statusesLocal={waiting:'Kasaya iletildi',accepted:'Kasa onayladı',rejected:'Kabul edilmedi',expired:'Süresi doldu'};
  const h=profile?.history.map(r=>`<li><strong>${e(r.place)} · Masa ${r.table}</strong><br><small>${e(new Date(r.date).toLocaleString('tr-TR'))} · ${money(r.total)} · ${statusesLocal[r.status]}</small></li>`).join('')||'<li>Bu cihazda henüz kayıtlı sipariş yok.</li>';
- guestDialog(d?'Müşteri Profilim':'Müşteri Profili',`<p>Profil isteğe bağlı. Bilgilerin ve sipariş geçmişin yalnızca bu tarayıcıda saklanır; SMS gönderilmez.</p>
+ guestDialog(d?'Müşteri Profilim':'Müşteri Profili',`<p>Profil isteğe bağlı; SMS gönderilmez. Sipariş geçmişin bu cihazda kalır. Kayıtlı müşteri olarak gönderirsen ad, soyad ve telefon eşleştirme için işletmeye iletilir.</p>
  <form id="guest-profile-form">
+ <label class="field">Ad<input name="first" autocomplete="given-name" maxlength="60" value="${e(d?.first||'')}" required></label>
+ <label class="field">Soyad<input name="last" autocomplete="family-name" maxlength="60" value="${e(d?.last||'')}" required></label>
  <label class="field">Telefon numarası<input type="tel" name="phone" autocomplete="tel" maxlength="30" value="${e(d?.phone||'')}" required></label>
  <button class="button primary wide" type="submit">${d?'Profili Güncelle':'Profili Oluştur'}</button>
  <p class="form-error" role="alert"></p></form>
@@ -41,7 +43,7 @@ dialog.addEventListener('submit',event=>{
  const form=event.target as HTMLFormElement;if(form.id!=='guest-profile-form')return;event.preventDefault();
  const f=new FormData(form);
  try{
-  const details=cleanGuestProfile(String(f.get('phone')));
+  const details=cleanGuestProfile(String(f.get('first')),String(f.get('last')),String(f.get('phone')));
   saveProfile({id:profile?.id??crypto.randomUUID(),details,history:profile?.history??[]});dialog.close();render();
  }catch(err){const n=form.querySelector('[role=alert]');if(n)n.textContent=msg(err);}
 });
@@ -55,7 +57,7 @@ dialog.addEventListener('click',event=>{
 const key=new URLSearchParams(location.hash.slice(1)).get('masa')||'';
 const isKey=/^[a-f0-9]{64}$/.test(key);
 const storageKey='trocki-cafe-guest:'+key;
-type Order={id:string;items:GuestItem[];total:number;status?:GuestOrderStatus;profileId?:string;date?:number};
+type Order={id:string;items:GuestItem[];total:number;status?:GuestOrderStatus;profileId?:string;date?:number;member?:GuestProfile};
 let menu:GuestMenu|null=null,category='Tümü',query='',error='',loading=true,sending=false;
 let cart=new Map<string,number>();
 let current:Order|null=null;
@@ -101,7 +103,7 @@ function render(){
    return `<article class="guest-product"><div class="product-image${hasPackagingArt(p)?' packaged-drink-image':''}">${productMedia(p)}</div><div class="guest-product-content"><h3>${e(p.name)}</h3><strong>${money(p.price)}</strong><div class="guest-stepper">${qty?button('−','minus:'+p.id):''}${qty?`<span>${qty}</span>`:''}${button(available?(qty?'+':'Sepete Ekle'):'Tükendi','add:'+p.id,'button primary',!available)}</div></div></article>`;
   }).join('')||'<p>Bu aramada ürün bulunamadı.</p>'}</div></section>
   <section id="guest-basket" class="guest-panel"><h2>Sepetim</h2>${rows.map(({p,qty})=>`<div class="guest-cart-line"><span>${qty} × ${e(p.name)}</span><strong>${money(qty*p.price)}</strong></div>`).join('')||'<p>Henüz ürün seçmedin.</p>'}
-  ${rows.length?`<div class="guest-cart-line"><strong>Toplam</strong><strong>${money(total)}</strong></div><p class="muted">Sipariş kasaya iletilir. Bu ekrandan ödeme alınmaz.</p>${button('Siparişi Gönder','submit','button primary wide',menu.acceptingOrders===false)}`:''}</section>
+  ${rows.length?`<div class="guest-cart-line"><strong>Toplam</strong><strong>${money(total)}</strong></div><p class="muted">Sipariş kasaya iletilir. Bu ekrandan ödeme alınmaz.</p>${button('Siparişi Gönder','submit','button primary wide',menu.acceptingOrders===false)+(profile?.details.first&&profile.details.last?button('Kayıtlı Müşteri Olarak Gönder','submit-member','button secondary wide',menu.acceptingOrders===false):'')}`:''}</section>
   ${units?button(`Sepetim · ${units} adet · ${money(total)}`,'basket','button primary guest-bottom'):''}`;
   if(menu.acceptingOrders===false&&!current)main='<p role="status" class="guest-error">Kasa şu an bağlantıda değil. Menüyü inceleyebilirsin; sipariş için lütfen görevliye danış.</p>'+main;
   if(error)main=`<p class="guest-error" role="alert">${e(error)}</p>`+main;
@@ -124,17 +126,23 @@ async function checkStatus(){
   if(status&&current?.id===id&&status!==current.status){current.status=status;remember();render();}
  }catch{/* Keep waiting; an intermittent connection is not a rejection. */}
 }
-async function submit(){
+async function submit(asMember=false){
+ if(!current&&asMember&&(!profile?.details.first||!profile.details.last)){showProfile();return;}
  if(sending||!menu||current?.status||(!current&&menu.acceptingOrders===false))return;
  if(!current){
   const {rows,total}=totals();if(!rows.length)return;
-  current={id:crypto.randomUUID(),total,profileId:profile?.id,date:Date.now(),items:rows.map(({p,qty})=>({productId:p.id,qty}))};
+  current={id:crypto.randomUUID(),total,profileId:profile?.id,date:Date.now(),...(asMember&&profile?{member:{...profile.details}}:{}),items:rows.map(({p,qty})=>({productId:p.id,qty}))};
   remember();
  }
  const order=current;
  sending=true;error='';render();
  try{
-  order.status=await guestRequest<GuestOrderStatus>('cafe2_guest_submit',{p_key:key,p_id:order.id,p_items:order.items,p_total:order.total});
+  const member=order.member;
+  order.status=await guestRequest<GuestOrderStatus>(member?'cafe2_guest_submit_member':'cafe2_guest_submit',{
+   p_key:key,p_id:order.id,p_items:order.items,p_total:order.total,
+   ...(member?{p_first:member.first,p_last:member.last,p_phone:member.phone}:{})
+  });
+  delete order.member;
   cart.clear();remember();
  }catch(err){
   error=msg(err);
@@ -168,6 +176,7 @@ root.addEventListener('click',ev=>{
  }else if(action.startsWith('group:')){category=action.slice(6);render();}
  else if(action==='refresh')void loadMenu();
  else if(action==='submit')void submit();
+ else if(action==='submit-member')void submit(true);
  else if(action==='status')void checkStatus();
  else if(action==='new'){current=null;cart.clear();remember();error='';render();}
  else if(action==='basket')document.getElementById('guest-basket')?.scrollIntoView({behavior:'smooth'});

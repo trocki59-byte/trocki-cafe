@@ -30,6 +30,7 @@ test('on a phone the guest uses one QR, sends an order and sees its acknowledgem
 test('manager can open the selected table QR; cashier can approve its order',async({page})=>{
  const order={id:'11111111-1111-4111-8111-111111111112',table:3,total:4000,items:[{name:product.name,qty:1,note:''}],createdAt:new Date().toISOString()};
  let pending=true;
+ Object.assign(order,{customerMatch:'registered'});
  await page.addInitScript(()=>localStorage.setItem('trocki-cafe-company-device-v1','test-staff'));
  await page.route('**/rest/v1/rpc/cafe2_snapshot',r=>r.fulfill({json:{companyName:'Deneme Kafe',staff:manager,bills:[],tableCount:12,products:[product],members:[manager],staffNames:{}}}));
  await page.route('**/rest/v1/rpc/cafe2_staff_avatars',r=>r.fulfill({json:{}}));
@@ -48,6 +49,7 @@ test('manager can open the selected table QR; cashier can approve its order',asy
  await expect(page.getByRole('img',{name:'Masa 3 sipariş QR kodu'})).toBeVisible();
  await expect(page.getByRole('link',{name:'Menüyü Aç'})).toHaveAttribute('href',start+'musteri/#masa='+key);
  await page.getByRole('button',{name:'Pencereyi kapat'}).click();
+ await expect(page.locator('[data-guest-pending]').getByText('Kayıtlı müşteri',{exact:true})).toBeVisible();
  const card=page.locator('[data-guest-pending]').getByRole('button',{name:'Adisyona Ekle'});
  await card.click();
  await expect(page.locator('#toast')).toContainText('QR siparişi adisyona eklendi.');

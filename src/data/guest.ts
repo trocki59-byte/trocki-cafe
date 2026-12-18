@@ -4,7 +4,7 @@ export type GuestItem={productId:string;qty:number;note?:string};
 export type GuestProduct={id:string;name:string;category:string;price:number;icon:string;available:boolean};
 export type GuestMenu={name:string;table:number;products:GuestProduct[];acceptingOrders?:boolean};
 export type GuestOrderStatus='waiting'|'accepted'|'rejected'|'expired';
-export type GuestOrder={id:string;table:number;items:{name:string;qty:number;note:string}[];total:number;createdAt:string};
+export type GuestOrder={id:string;table:number;items:{name:string;qty:number;note:string}[];total:number;createdAt:string;customerMatch?:'registered'|'new'|null};
 export async function guestRequest<T>(method:string,body:Record<string,unknown>):Promise<T>{
  const result=await fetch(deployedConnection.url+'/rest/v1/rpc/'+method,{
   method:'POST',headers:{apikey:deployedConnection.key,'Content-Type':'application/json'},

@@ -20,7 +20,9 @@ test('older table QR opens installable menu; locally registered user can order w
  const icon = new URL(manifest.icons[0].src,clean).href;
  expect((await context.request.get(icon)).ok()).toBe(true);
  await page.getByRole('button',{name:'Müşteri Profili',exact:true}).click();
- await expect(page.locator('#guest-profile-form input')).toHaveCount(1);
+ await expect(page.locator('#guest-profile-form input')).toHaveCount(3);
+ await page.getByLabel('Ad',{exact:true}).fill('Ada');
+ await page.getByLabel('Soyad',{exact:true}).fill('Deniz');
  await page.getByLabel('Telefon numarası').fill('05321112233');
  await page.getByRole('button',{name:'Profili Oluştur'}).click();
  await page.getByRole('button',{name:'Sepete Ekle',exact:true}).click();
@@ -29,7 +31,7 @@ test('older table QR opens installable menu; locally registered user can order w
  await expect(page.getByRole('heading',{name:'Siparişiniz alındı'})).toBeVisible();
  await page.getByRole('button',{name:'Profilim'}).click();
  await expect(page.getByText('Deneme Kafe · Masa 2')).toBeVisible();
- expect(JSON.stringify(outbound)).not.toMatch(/05321112233/);
+ expect(JSON.stringify(outbound)).not.toMatch(/05321112233|Ada|Deniz/);
  await page.getByRole('button',{name:'Kapat',exact:true}).click();
  await page.goto(clean);
  await expect(page.getByRole('button',{name:'QR Kodunu Okut'})).toBeVisible();
@@ -45,4 +47,20 @@ test('clean customer welcome page has a phone install guide and camera fallback'
  await page.getByRole('button',{name:'Kapat',exact:true}).click();
  await page.getByRole('button',{name:'QR Kodunu Okut'}).click();
  await expect(page.getByRole('status').getByText(/Kamera açılamadı/)).toBeVisible();
+});
+test('all three profile values only join a QR order when customer chooses the member action',async({page})=>{
+ let memberPayload:Record<string,unknown>|null=null;
+ await page.route('**/rest/v1/rpc/cafe2_guest_menu',r=>r.fulfill({json:{name:'Deneme Kafe',table:2,products:[item]}}));
+ await page.route('**/rest/v1/rpc/cafe2_guest_submit_member',r=>{memberPayload=r.request().postDataJSON();return r.fulfill({json:'waiting'});});
+ await page.goto(clean+'#masa='+key);
+ await page.getByRole('button',{name:'Müşteri Profili',exact:true}).click();
+ await page.getByLabel('Ad',{exact:true}).fill('Ada');
+ await page.getByLabel('Soyad',{exact:true}).fill('Deniz');
+ await page.getByLabel('Telefon numarası').fill('05321112233');
+ await page.getByRole('button',{name:'Profili Oluştur'}).click();
+ await page.getByRole('button',{name:'Sepete Ekle',exact:true}).click();
+ expect(memberPayload).toBeNull();
+ await page.getByRole('button',{name:'Kayıtlı Müşteri Olarak Gönder',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Sipariş kasaya ulaştı'})).toBeVisible();
+ expect(memberPayload).toMatchObject({p_first:'Ada',p_last:'Deniz',p_phone:'05321112233',p_total:4000});
 });
