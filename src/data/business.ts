@@ -30,6 +30,8 @@ export class BusinessClient extends CafeClient {
   localStorage.setItem(sessionKey,token);
  }
  async join(code:string){const token=await this.request<string>('cafe2_join',{p_code:code});localStorage.setItem(sessionKey,token);}
+ deleteStaff(id:string){return this.request<View>('cafe2_delete_staff',{p_token:this.token,p_member:id});}
+ readStaffAvatars(ids:string[]){return this.request<Record<string,string>>('cafe2_staff_avatars',{p_token:this.token,p_members:ids});}
  readStaffProfile(id:string){return this.request<StaffProfile>('cafe2_read_profile',{p_token:this.token,p_member:id});}
  seedMenu(){return this.request<View>('cafe2_seed_menu',{p_token:this.token});}
  invite(id:string){return this.request<string>('cafe2_invite',{p_token:this.token,p_member:id});}

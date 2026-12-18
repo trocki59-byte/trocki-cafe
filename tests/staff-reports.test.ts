@@ -23,7 +23,7 @@ const r=detailedStaffReport(bills,'2026-12-18',names);
 assert.equal(r.sales.length,2);assert.equal(r.sales.find(x=>x.name==='Yağmur Derin')?.amount,6000);
 assert.deepEqual(r.sales.find(x=>x.name==='Yağmur Derin')?.rows.map(x=>[x.table,x.name,x.price,x.qty]),[[3,'Çay',3000,2]]);
 assert.equal(r.payments.length,3);
-assert.deepEqual(r.cashiers.find(x=>x.name==='Ayşe Acar'),{name:'Ayşe Acar',cash:3000,card:1000,total:4000,count:2});
+assert.deepEqual(r.cashiers.find(x=>x.name==='Ayşe Acar'),{id:'c',name:'Ayşe Acar',cash:3000,card:1000,total:4000,count:2});
 assert.equal(r.cashiers.find(x=>x.name==='Ali Yılmaz')?.card,10000);
 const prior=detailedStaffReport(bills,'2026-12-17',names);
 assert.equal(prior.sales.length,0);assert.equal(prior.cashiers[0].cash,1000);

@@ -58,6 +58,20 @@ test('business separation, pairing, orders, cashier rights and attribution', asy
   const request=crypto.randomUUID(), setProfile={type:'set_member',member:person,profile:details};
   await act(A,setProfile,request);await act(A,setProfile,request);
   assert.deepEqual(await profile(A,person.id),details);
+  await db.exec('reset role');
+  await db.exec(await readFile(new URL('../backend/migrations/20261218_business_staff_avatars.sql',import.meta.url),'utf8'));
+  await db.exec('set role anon');
+  const photos=(t:string,ids:string[])=>val('select public.cafe2_staff_avatars($1,$2::uuid[]) v',[t,ids]);
+  const own=await join(await invite(A,person.id));
+  assert.deepEqual(await photos(own,[person.id,c.id]),{[person.id]:details.photo});
+  assert.deepEqual(await photos(C,[person.id]),{[person.id]:details.photo});
+  assert.deepEqual(await photos(A,[person.id]),{[person.id]:details.photo});
+  await assert.rejects(()=>photos(W,[person.id]),/bağlantısı yok/);
+  await act(A,{type:'set_member',member:w});
+  assert.deepEqual(await photos(W,[person.id]),{});
+  assert.deepEqual(await photos(B,[person.id]),{});
+  await assert.rejects(()=>photos(A,Array(13).fill(person.id)),/12/);
+
   await assert.rejects(()=>profile(B,person.id),/bulunamadı/);
   await assert.rejects(()=>profile(C,person.id),/yönetici/);
   assert.doesNotMatch(JSON.stringify(await get(A)),/garson@example.test/);
@@ -77,5 +91,34 @@ test('business separation, pairing, orders, cashier rights and attribution', asy
   assert.deepEqual((await seed(A)).products,seeded.products);
   assert.equal((await get(B)).products.length,0);
 
+  const oldDevice=await join(await invite(A,person.id)), oldInvite=await invite(A,person.id);
+  await db.exec('reset role');
+  await db.exec(await readFile(new URL('../backend/migrations/20261218_business_staff_delete.sql',import.meta.url),'utf8'));
+  await db.exec('set role anon');
+  const del=(t:string,id:string)=>val('select public.cafe2_delete_staff($1,$2) v',[t,id]);
+  await assert.rejects(()=>del(B,person.id),/bulunamadı/);
+  await assert.rejects(()=>del(C,person.id),/yönetici/);
+  await assert.rejects(()=>del(A,init.staff.id),/Kendi/);
+  await assert.rejects(()=>del(B,init.staff.id),/bulunamadı/);
+  assert.ok((await get(A)).members.some((s:any)=>s.id===person.id));
+  assert.ok(!(await del(A,person.id)).members.some((s:any)=>s.id===person.id));
+  await del(A,person.id);
+  await assert.rejects(()=>get(oldDevice),/bağlantısı yok/);
+  await assert.rejects(()=>join(oldInvite),/kullanılmış/);
+  await assert.rejects(()=>invite(A,person.id),/bulunamadı/);
+  await assert.rejects(()=>profile(A,person.id),/bulunamadı/);
+  await assert.rejects(()=>act(A,setProfile),/Silinmiş personel/);
+  await del(A,w.id);await del(A,c.id);
+  const after=await get(A);
+  assert.deepEqual(after.bills,report.bills);
+  assert.equal(after.staffNames[w.id],'Test Garson');
+  assert.equal(after.staffNames[c.id],'Test Kasiyer');
+  assert.deepEqual(after.products,seeded.products);
+  assert.equal((await get(B)).members.length,3);
+  await db.exec('reset role');
+  const cleared=await val("select jsonb_build_array(address,phone,email,photo) v from private.cafe2_staff_profiles where member=$1",[person.id]);
+  assert.deepEqual(cleared,['','','','']);
+  await db.exec('set role anon');
+  assert.deepEqual(await photos(A,[person.id]),{});
  }finally{await db.close();}
 });

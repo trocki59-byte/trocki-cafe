@@ -25,3 +25,5 @@
 
 /* Product stock stays visible in both catalogue and order views. */
 .stock-badge{display:block;font-size:11px;font-weight:650;color:var(--green);margin:0 0 6px;line-height:1.35;overflow-wrap:anywhere}.stock-badge.stock-unset{color:var(--muted);font-weight:400}.stock-badge.stock-low{color:#b06a16}.stock-badge.stock-empty{color:#b84635}.product-card:disabled{cursor:default}.product-card:disabled .product-add{opacity:.45}
+
+.avatar[data-staff-avatar] img{width:100%;height:100%;border-radius:inherit;object-fit:cover;object-position:center 40%;display:block}.avatar.staff-avatar-small{width:30px;height:30px;min-width:30px;flex:none}.staff-photo-name{display:inline-flex;align-items:center;gap:8px;vertical-align:middle}.staff-phone-avatar{display:none}@media(max-width:700px){.staff-phone-avatar{display:inline-flex;align-items:center}}

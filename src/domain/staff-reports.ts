@@ -19,6 +19,6 @@ export function detailedStaffReport(bills:readonly Bill[], date:string,directory
   const g=cashiers.get(row.actor.id)||{name:row.actor.name,cash:0,card:0,total:0,count:0};
   g[row.method]+=row.amount;g.total+=row.amount;g.count++;cashiers.set(row.actor.id,g);
  }
- return {sales:[...sellers.values()].map(g=>({name:g.name,quantity:g.quantity,amount:g.amount,bills:g.bills.size,rows:g.rows})).sort((a,b)=>b.amount-a.amount||names.compare(a.name,b.name)),
- payments,cashiers:[...cashiers.values()].sort((a,b)=>b.total-a.total||names.compare(a.name,b.name))};
+ return {sales:[...sellers.entries()].map(([id,g])=>({id,name:g.name,quantity:g.quantity,amount:g.amount,bills:g.bills.size,rows:g.rows})).sort((a,b)=>b.amount-a.amount||names.compare(a.name,b.name)),
+ payments,cashiers:[...cashiers.entries()].map(([id,g])=>({id,...g})).sort((a,b)=>b.total-a.total||names.compare(a.name,b.name))};
 }
