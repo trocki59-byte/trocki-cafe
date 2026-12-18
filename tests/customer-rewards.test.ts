@@ -9,7 +9,7 @@ test('member reward accrues only from paid QR lines and one device proof reserve
  try{
   await db.exec("create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql stable as $$select null::uuid$$;");
   await db.exec(await readFile(new URL('../backend/setup.sql',import.meta.url),'utf8'));
-  for(const n of ['company_preview','staff_report_detail','business_staff_profiles','business_staff_delete','guest_orders','counter_sale','offline_register','customer_match','customer_rewards'])await migration(n);
+  for(const n of ['company_preview','staff_report_detail','business_staff_profiles','business_staff_delete','guest_orders','counter_sale','offline_register','customer_match','customer_rewards','customer_browse_and_members'])await migration(n);
   for(const c of ['a','b'])await q("insert into private.cafe2_licenses values(private.cafe2_hash($1),now()+interval '1 hour',null)",[c.repeat(64)]);
   await db.exec('set role anon');
   const setup=(c:string,name:string)=>q("select public.cafe2_setup($1,$2::jsonb,'Test Yönetici','[{\"name\":\"Test Kasiyer\",\"role\":\"cashier\"},{\"name\":\"Test Garson\",\"role\":\"waiter\"}]') v",[c.repeat(64),JSON.stringify({name,address:'Gizli adres'})]);
@@ -27,6 +27,15 @@ test('member reward accrues only from paid QR lines and one device proof reserve
   const key=await qr(A,3),keyB=await qr(B,3);
   const campaign=(t:string,p:number)=>q('select public.cafe2_member_campaign($1,$2,$3,$4) v',[t,p,'cay',5]);
   const status=(t:string,proof:string)=>q('select public.cafe2_guest_campaign_status($1,$2::uuid[]) v',[t,[proof]]);
+  const browse=async(k:string)=>q('select public.cafe2_customer_browse($1) v',[k]);
+  const menu=await q('select public.cafe2_guest_menu($1) v',[key]);
+  assert.match(menu.browseKey,/^[a-f0-9]{64}$/);
+  assert.notEqual(menu.browseKey,key);
+  const publicMenu=await browse(menu.browseKey);
+  assert.deepEqual(Object.keys(publicMenu).sort(),['name','products']);
+  assert.equal(publicMenu.name,'Kafe A');
+  assert.equal(publicMenu.products.find((p:any)=>p.id==='cay').price,4000);
+  await assert.rejects(()=>browse(keyB),/Menü bağlantısı/);
   const one=crypto.randomUUID();
   const items=JSON.stringify([{productId:'cay',qty:5}]);
   const saveMember=(id:string)=>q('select public.cafe2_guest_submit_member($1,$2,$3::jsonb,20000,$4,$5,$6) v',[key,id,items,'Ada','Deniz','05321112233']);
@@ -34,6 +43,8 @@ test('member reward accrues only from paid QR lines and one device proof reserve
   assert.equal((await q('select public.cafe2_member_campaign($1) v',[B])).percent,0);
   await assert.rejects(()=>campaign(cashier,5),/Yönetici/);
   assert.equal((await campaign(A,5)).percent,5);
+  await assert.rejects(()=>q('select public.cafe2_guest_submit($1,$2,$3::jsonb,20000) v',[key,one,items]),/permission denied/);
+  await assert.rejects(()=>q('select public.cafe2_guest_submit_member($1,$2,$3::jsonb,20000,$4,$5,$6) v',[menu.browseKey,one,items,'Ada','Deniz','05321112233']),/QR/);
   await saveMember(one); await decide(one);
   assert.equal((await status(key,one)).points,0);
   assert.equal(await status(keyB,one),null);

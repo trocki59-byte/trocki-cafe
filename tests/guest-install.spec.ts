@@ -8,7 +8,7 @@ test('older table QR opens installable menu; locally registered user can order w
  await page.route('**/rest/v1/rpc/**',r=>{
   const n=r.request().url().split('/').pop();outbound.push(r.request().postDataJSON());
   if(n==='cafe2_guest_menu')return r.fulfill({json:{name:'Deneme Kafe',table:2,products:[item]}});
-  if(n==='cafe2_guest_submit')return r.fulfill({json:'waiting'});
+  if(n==='cafe2_guest_submit_member')return r.fulfill({json:'waiting'});
   if(n==='cafe2_guest_status')return r.fulfill({json:'accepted'});
   return r.abort();
  });
@@ -31,7 +31,7 @@ test('older table QR opens installable menu; locally registered user can order w
  await expect(page.getByRole('heading',{name:'Siparişiniz alındı'})).toBeVisible();
  await page.getByRole('button',{name:'Profilim'}).click();
  await expect(page.getByText('Deneme Kafe · Masa 2')).toBeVisible();
- expect(JSON.stringify(outbound)).not.toMatch(/05321112233|Ada|Deniz/);
+ expect(outbound.filter(o=>o.p_phone)).toEqual([expect.objectContaining({p_first:'Ada',p_last:'Deniz',p_phone:'05321112233'})]);
  await page.getByRole('button',{name:'Kapat',exact:true}).click();
  await page.goto(clean);
  await expect(page.getByRole('button',{name:'QR Kodunu Okut'})).toBeVisible();
@@ -60,7 +60,7 @@ test('all three profile values only join a QR order when customer chooses the me
  await page.getByRole('button',{name:'Profili Oluştur'}).click();
  await page.getByRole('button',{name:'Sepete Ekle',exact:true}).click();
  expect(memberPayload).toBeNull();
- await page.getByRole('button',{name:'Kayıtlı Müşteri Olarak Gönder',exact:true}).click();
+ await page.getByRole('button',{name:'Siparişi Gönder',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Sipariş kasaya ulaştı'})).toBeVisible();
  expect(memberPayload).toMatchObject({p_first:'Ada',p_last:'Deniz',p_phone:'05321112233',p_total:4000});
 });
@@ -110,4 +110,49 @@ test('eligible member can select a free drink and see zero as the quoted total',
  await page.getByRole('button',{name:'Durumu Yenile'}).click();
  await expect(page.getByRole('heading',{name:'Hediyen onaylandı'})).toBeVisible();
  await expect(page.getByText('Bu QR siparişi için ücret alınmaz.')).toBeVisible();
+});
+
+test('reopening the installed start page remembers the last cafe menu but never its table',async({page})=>{
+ const other='c'.repeat(64);
+ let menuCalls=0;
+ await page.route('**/rest/v1/rpc/**',r=>{
+  expect(r.request().url()).toContain('/cafe2_guest_menu');
+  menuCalls++;
+  const {p_key}=r.request().postDataJSON();
+  return r.fulfill({json:{name:p_key===other?'Başka Kafe':'Mola Cafe',table:p_key===other?8:2,products:[item]}});
+ });
+ await page.goto(clean+'#masa='+key);
+ await expect(page.getByRole('heading',{name:'Mola Cafe'})).toBeVisible();
+ await page.goto(clean);
+ await expect(page.getByRole('heading',{name:'Mola Cafe'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Demleme Çay'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'QR Kodunu Okut'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Sepete Ekle'})).toHaveCount(0);
+ await expect(page.getByRole('heading',{name:'Sepetim'})).toHaveCount(0);
+ await expect(page.getByText(/Masa 2/)).toHaveCount(0);
+ expect(menuCalls).toBe(1);
+ await page.goto(clean+'#masa='+other);
+ await expect(page.getByRole('heading',{name:'Başka Kafe'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Sepete Ekle'})).toBeVisible();
+ await page.goto(clean);
+ await expect(page.getByRole('heading',{name:'Başka Kafe'})).toBeVisible();
+ expect(menuCalls).toBe(2);
+});
+
+test('the remembered menu refreshes with a read-only code and never keeps the table key',async({page})=>{
+ const browseKey='d'.repeat(64);
+ await page.route('**/rest/v1/rpc/cafe2_guest_menu',r=>r.fulfill({json:{name:'Mola Cafe',table:2,products:[item],browseKey}}));
+ await page.route('**/rest/v1/rpc/cafe2_customer_browse',r=>{
+  expect(r.request().postDataJSON()).toEqual({p_browse:browseKey});
+  return r.fulfill({json:{name:'Mola Cafe',products:[{...item,price:4500}]}});
+ });
+ await page.goto(clean+'#masa='+key);
+ await expect(page.getByRole('heading',{name:'Mola Cafe'})).toBeVisible();
+ await page.goto(clean);
+ await expect(page.locator('.guest-product')).toContainText('45,00');
+ const data=await page.evaluate(()=>localStorage.getItem('trocki-cafe-remembered-menu-v1'));
+ expect(data).toContain(browseKey);
+ expect(data).not.toContain(key);
+ expect(data).not.toContain('"table"');
+ await expect(page.getByRole('button',{name:'Sepete Ekle'})).toHaveCount(0);
 });

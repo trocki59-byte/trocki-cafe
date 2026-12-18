@@ -1,7 +1,7 @@
 import {cleanGuestProfile,rememberGuestOrder,type GuestProfile,type GuestHistory} from './data/guest-profile.ts';
 import {isInstalled,registerInstallation,requestInstallation} from './pwa/install.ts';
 import {guestAppUrl} from './pwa/guest-qr.ts';
-import {guestRequest,type GuestMenu,type GuestItem,type GuestOrderStatus} from './data/guest.ts';
+import {guestRequest,type GuestMenu,type GuestProduct,type GuestItem,type GuestOrderStatus} from './data/guest.ts';
 import {money,type Product} from './domain/bill.ts';
 import {categoryMatches,packageTabs,hasPackagingArt,productMedia} from './ui/product-media.ts';
 import {escape as e,icon} from './ui/icons.ts';
@@ -24,13 +24,13 @@ function guestDialog(title:string,content:string){
  dialog.showModal();
 }
 function installGuide(){
- guestDialog('Telefonuna ekle','<p><strong>iPhone:</strong> Safari’de <strong>Paylaş → Ana Ekrana Ekle → Ekle</strong>.</p><p><strong>Android:</strong> Chrome menüsünden <strong>Uygulamayı yükle</strong> veya <strong>Ana ekrana ekle</strong>.</p><p class="muted">Simgeyi açtığında masandaki QR kodunu yeniden okut. Kurmadan da sipariş verebilirsin.</p>');
+ guestDialog('Telefonuna ekle','<p><strong>iPhone:</strong> Safari’de <strong>Paylaş → Ana Ekrana Ekle → Ekle</strong>.</p><p><strong>Android:</strong> Chrome menüsünden <strong>Uygulamayı yükle</strong> veya <strong>Ana ekrana ekle</strong>.</p><p class="muted">Simgeyi açıp bir kez masa QR kodunu okut; kafe bu cihazda hatırlanır. Sipariş vermek için oturduğun masanın QR kodunu kullan.</p>');
 }
 function showProfile(){
  const d=profile?.details;
  const statusesLocal={waiting:'Kasaya iletildi',accepted:'Kasa onayladı',rejected:'Kabul edilmedi',expired:'Süresi doldu'};
  const h=profile?.history.map(r=>`<li><strong>${e(r.place)} · Masa ${r.table}</strong><br><small>${e(new Date(r.date).toLocaleString('tr-TR'))} · ${money(r.total)} · ${statusesLocal[r.status]}</small></li>`).join('')||'<li>Bu cihazda henüz kayıtlı sipariş yok.</li>';
- guestDialog(d?'Müşteri Profilim':'Müşteri Profili',`<p>Profil isteğe bağlı; SMS gönderilmez. Sipariş geçmişin bu cihazda kalır. Kayıtlı müşteri olarak gönderirsen ad, soyad ve telefon eşleştirme için işletmeye iletilir.</p>
+ guestDialog(d?'Müşteri Profilim':'Müşteri Profili',`<p>Sipariş vermek için profil oluştur. SMS gönderilmez. Sipariş geçmişin bu cihazda kalır; sipariş gönderdiğinde ad, soyad ve telefon işletmedeki kaydını eşleştirmek için kullanılır.</p>
  <form id="guest-profile-form">
  <label class="field">Ad<input name="first" autocomplete="given-name" maxlength="60" value="${e(d?.first||'')}" required></label>
  <label class="field">Soyad<input name="last" autocomplete="family-name" maxlength="60" value="${e(d?.last||'')}" required></label>
@@ -58,6 +58,29 @@ dialog.addEventListener('click',event=>{
 const key=new URLSearchParams(location.hash.slice(1)).get('masa')||'';
 const isKey=/^[a-f0-9]{64}$/.test(key);
 const storageKey='trocki-cafe-guest:'+key;
+const cafeKey='trocki-cafe-remembered-menu-v1';
+type BrowsingMenu={name:string;products:GuestProduct[];browseKey?:string};
+let savedCafe:BrowsingMenu|null=null;
+let savedFresh=false;
+try{
+ const value=JSON.parse(localStorage.getItem(cafeKey)||'null') as BrowsingMenu|null;
+ if(value&&typeof value.name==='string'&&Array.isArray(value.products))savedCafe=value;
+}catch{/* No saved cafe. */}
+function saveCafe(value:BrowsingMenu){
+ const {name,products,browseKey}=value;
+ savedCafe={name,products,...(browseKey&&/^[a-f0-9]{64}$/.test(browseKey)?{browseKey}:{})};
+ try{localStorage.setItem(cafeKey,JSON.stringify(savedCafe));}catch{/* Browsing still works. */}
+}
+async function loadSavedCafe(){
+ if(!savedCafe?.browseKey)return;
+ loading=true;render();
+ try{
+  const browseKey=savedCafe.browseKey;
+  const data=await guestRequest<Omit<BrowsingMenu,'browseKey'>>('cafe2_customer_browse',{p_browse:browseKey});
+  saveCafe({...data,browseKey});savedFresh=true;
+ }catch{/* Display the saved menu without claiming prices are current. */}
+ finally{loading=false;render();}
+}
 type Order={id:string;items:GuestItem[];total:number;status?:GuestOrderStatus;profileId?:string;date?:number;member?:GuestProfile;isMember?:boolean;discount?:{rate:number;total:number;proof:string;free?:boolean}};
 let menu:GuestMenu|null=null,category='Tümü',query='',error='',loading=true,sending=false;
 let cart=new Map<string,number>();
@@ -77,7 +100,7 @@ async function loadCampaign(){
  finally{loadingCampaign=false;render();}
 }
 let current:Order|null=null;
-try{current=JSON.parse(sessionStorage.getItem(storageKey)||'null');}catch{/* No prior order in this tab. */}
+try{current=isKey?JSON.parse(sessionStorage.getItem(storageKey)||'null'):null;if(current&&!current.status&&!current.member&&!current.isMember)current=null;}catch{/* No prior order in this tab. */}
 const msg=(err:unknown)=>err instanceof Error?err.message:'Bağlantı kurulamadı.';
 function remember(){
  try{if(current)sessionStorage.setItem(storageKey,JSON.stringify(current));else sessionStorage.removeItem(storageKey);}catch{/* Browser storage is optional. */}
@@ -106,10 +129,11 @@ function render(){
  ${profile?button('Puanı Yenile','campaign-refresh','button secondary',loadingCampaign):''}
  ${campaign&&campaign.rewards>0?(rewardReady&&rows.length?`<p>Yeni toplam: <strong>${money(quote(rows,campaign.percent,campaign.rewardProductId))}</strong></p>${button(campaign.rewardProductId?'Hediyeyi Kullan ve Siparişi Gönder':'İndirimi Kullan ve Siparişi Gönder','submit-discount','button primary wide',menu.acceptingOrders===false)}`:reward?`<p>Hediyeni kullanmak için ${e(reward)} ürününü sepete ekle.</p>`:''):''}</div>`:'';
 
- const products=(menu?.products||[]).map(p=>({...p,active:true} satisfies Product));
+ const browsing=!isKey?savedCafe:null;
+ const products=(menu?.products||browsing?.products||[]).map(p=>({...p,active:true} satisfies Product));
  const groups=['Tümü',...packageTabs(products),...new Set(products.map(p=>p.category))];
  const tools=`<div class="guest-entry-tools">${button(profile?'Profilim':'Müşteri Profili','profile')}${!isInstalled()?button('Telefona Ekle','install'):''}${isInstalled()&&menu?button('Başka Masa QR’ı','scan'):''}</div>`;
- const welcome=`<header class="guest-hero"><div class="guest-shell"><span class="guest-kicker">MASADAN SİPARİŞ</span><h1>${e(menu?.name||'Troçki Kafe')}</h1>${menu?`<p>Masa ${menu.table} · Menüden seç, siparişini kasaya gönder.</p>`:'<p>Masanızdaki QR kodu ile menüyü açın.</p>'}</div></header>`;
+ const welcome=`<header class="guest-hero"><div class="guest-shell"><span class="guest-kicker">MASADAN SİPARİŞ</span><h1>${e(menu?.name||browsing?.name||'Troçki Kafe')}</h1>${menu?`<p>Masa ${menu.table} · Menüden seç, siparişini kasaya gönder.</p>`:browsing?'<p>Bu kafenin menüsü telefonunda kayıtlı.</p>':'<p>Masanızdaki QR kodu ile menüyü açın.</p>'}</div></header>`;
  let main='';
  if(!menu)main=`<section class="guest-panel"><h2>${loading?'Menü yükleniyor…':'Menü açılamadı'}</h2>${error?`<p role="alert">${e(error)}</p>`:''}${isKey&&!loading?button('Tekrar Dene','refresh'):''}</section>`;
  else{
@@ -128,18 +152,28 @@ function render(){
    return `<article class="guest-product"><div class="product-image${hasPackagingArt(p)?' packaged-drink-image':''}">${productMedia(p)}</div><div class="guest-product-content"><h3>${e(p.name)}</h3><strong>${money(p.price)}</strong><div class="guest-stepper">${qty?button('−','minus:'+p.id):''}${qty?`<span>${qty}</span>`:''}${button(available?(qty?'+':'Sepete Ekle'):'Tükendi','add:'+p.id,'button primary',!available)}</div></div></article>`;
   }).join('')||'<p>Bu aramada ürün bulunamadı.</p>'}</div></section>
   <section id="guest-basket" class="guest-panel"><h2>Sepetim</h2>${rows.map(({p,qty})=>`<div class="guest-cart-line"><span>${qty} × ${e(p.name)}</span><strong>${money(qty*p.price)}</strong></div>`).join('')||'<p>Henüz ürün seçmedin.</p>'}
-  ${rows.length?`<div class="guest-cart-line"><strong>Toplam</strong><strong>${money(total)}</strong></div><p class="muted">Sipariş kasaya iletilir. Bu ekrandan ödeme alınmaz.</p>${button('Siparişi Gönder','submit','button primary wide',menu.acceptingOrders===false)+(profile?.details.first&&profile.details.last?button('Kayıtlı Müşteri Olarak Gönder','submit-member','button secondary wide',menu.acceptingOrders===false):'')}`:''}${promo}</section>
+  ${rows.length?`<div class="guest-cart-line"><strong>Toplam</strong><strong>${money(total)}</strong></div><p class="muted">Sipariş kasaya iletilir. Bu ekrandan ödeme alınmaz.</p>${profile?button('Siparişi Gönder','submit','button primary wide',menu.acceptingOrders===false):button('Üye Ol ve Devam Et','profile','button primary wide')}`:''}${promo}</section>
   ${units?button(`Sepetim · ${units} adet · ${money(total)}`,'basket','button primary guest-bottom'):''}`;
   if(menu.acceptingOrders===false&&!current)main='<p role="status" class="guest-error">Kasa şu an bağlantıda değil. Menüyü inceleyebilirsin; sipariş için lütfen görevliye danış.</p>'+main;
   if(error)main=`<p class="guest-error" role="alert">${e(error)}</p>`+main;
  }
- if(!isKey)main=`<section class="guest-panel"><h2>Masa QR kodunu okut</h2><p>Menüyü açmak ve sipariş vermek için masanın üzerindeki QR kodunu kullan.</p>${button('QR Kodunu Okut','scan','button primary wide')}</section>`;
+ if(!isKey){
+  main=`<section class="guest-panel"><h2>${browsing?'Masadan sipariş ver':'Masa QR kodunu okut'}</h2><p>${browsing?'Sipariş vermek veya başka bir kafenin menüsüne geçmek için masandaki QR kodunu okut.':'İlk kullanımda masanın üzerindeki QR kodunu kullan. Kafe bu telefonda hatırlanır.'}</p>${button('QR Kodunu Okut','scan','button primary wide')}</section>`;
+  if(browsing){
+   const list=products.filter(p=>categoryMatches(p,category)&&p.name.toLocaleLowerCase('tr').includes(query.toLocaleLowerCase('tr').trim()));
+   main+=`<section class="guest-menu"><div class="guest-section-head"><h2>Menü</h2>${browsing.browseKey?button('Menüyü Yenile','refresh','button secondary',loading):''}</div>
+    ${!savedFresh?`<p class="muted" role="status">${loading?'Güncel menü yükleniyor…':'Son görülen menü. Fiyat ve stok siparişten önce güncellenir.'}</p>`:''}
+    <label class="search">${icon('search',18)}<input id="guest-search" type="search" aria-label="Ürün ara" placeholder="Ürün ara…" value="${e(query)}"/></label>
+    <div class="category-tabs">${groups.map(g=>button(g,'group:'+g,g===category?'active':'')).join('')}</div>
+    <div class="guest-products">${list.map(p=>`<article class="guest-product"><div class="product-image${hasPackagingArt(p)?' packaged-drink-image':''}">${productMedia(p)}</div><div class="guest-product-content"><h3>${e(p.name)}</h3><strong>${money(p.price)}</strong></div></article>`).join('')||'<p>Bu aramada ürün bulunamadı.</p>'}</div></section>`;
+  }
+ }
  root.innerHTML=welcome+`<main class="guest-shell guest-main">${tools}${main}</main>`;
 }
 async function loadMenu(){
- if(!isKey){error='Lütfen kafenin masasında bulunan QR kodunu okut.';loading=false;render();return;}
+ if(!isKey){loading=!!savedCafe?.browseKey;render();await loadSavedCafe();return;}
  loading=true;render();
- try{menu=await guestRequest<GuestMenu>('cafe2_guest_menu',{p_key:key});error='';}
+ try{menu=await guestRequest<GuestMenu>('cafe2_guest_menu',{p_key:key});saveCafe(menu);error='';}
  catch(err){error=msg(err);}
  finally{loading=false;render();void loadCampaign();}
 }
@@ -151,23 +185,24 @@ async function checkStatus(){
   if(status&&current?.id===id&&status!==current.status){current.status=status;remember();render();void loadCampaign();}
  }catch{/* Keep waiting; an intermittent connection is not a rejection. */}
 }
-async function submit(asMember=false,withDiscount=false){
- if(!current&&asMember&&(!profile?.details.first||!profile.details.last)){showProfile();return;}
+async function submit(withDiscount=false){
+ if(!isKey)return;
+ if(!current&&!profile){showProfile();return;}
  if(sending||!menu||current?.status||(!current&&menu.acceptingOrders===false))return;
  if(!current){
-  const {rows,total}=totals();if(!rows.length)return;
+  const {rows,total}=totals();if(!rows.length||!profile)return;
   if(withDiscount&&(!campaign||campaign.rewards<1||!profile||campaign.rewardProductId&&!rows.some(r=>r.p.id===campaign?.rewardProductId)))return;
   const discount=withDiscount&&campaign?{rate:campaign.percent,total:quote(rows,campaign.percent,campaign.rewardProductId),proof:campaign.proof,free:!!campaign.rewardProductId}:undefined;
-  current={id:crypto.randomUUID(),total,profileId:profile?.id,date:Date.now(),discount,...(asMember&&profile?{member:{...profile.details},isMember:true}:{}),items:rows.map(({p,qty})=>({productId:p.id,qty}))};
+  current={id:crypto.randomUUID(),total,profileId:profile?.id,date:Date.now(),discount,member:{...profile.details},isMember:true,items:rows.map(({p,qty})=>({productId:p.id,qty}))};
   remember();
  }
  const order=current;
  sending=true;error='';render();
  try{
-  const member=order.member;
-  order.status=await guestRequest<GuestOrderStatus>(member?(order.discount?'cafe2_guest_submit_discounted':'cafe2_guest_submit_member'):'cafe2_guest_submit',{
+  const member=order.member;if(!member)return;
+  order.status=await guestRequest<GuestOrderStatus>(order.discount?'cafe2_guest_submit_discounted':'cafe2_guest_submit_member',{
    p_key:key,p_id:order.id,p_items:order.items,p_total:order.total,
-   ...(member?{p_first:member.first,p_last:member.last,p_phone:member.phone}:{}),
+   p_first:member.first,p_last:member.last,p_phone:member.phone,
    ...(order.discount?{p_percent:order.discount.rate,p_discounted_total:order.discount.total,p_proof:order.discount.proof}:{})
   });
   delete order.member;
@@ -205,8 +240,7 @@ root.addEventListener('click',ev=>{
  }else if(action.startsWith('group:')){category=action.slice(6);render();}
  else if(action==='refresh')void loadMenu();
  else if(action==='submit')void submit();
- else if(action==='submit-member')void submit(true);
- else if(action==='submit-discount')void submit(true,true);
+ else if(action==='submit-discount')void submit(true);
  else if(action==='campaign-refresh')void loadCampaign();
  else if(action==='status')void checkStatus();
  else if(action==='new'){current=null;cart.clear();remember();error='';render();void loadCampaign();}

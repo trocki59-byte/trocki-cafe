@@ -3,15 +3,16 @@ const start='http://127.0.0.1:3011/trocki-cafe/isletme/';
 const key='a'.repeat(64);
 const product={id:'cay',name:'Demleme Çay',price:4000,category:'Çaylar',active:true,icon:'tea'};
 const manager={id:'11111111-1111-4111-8111-111111111111',name:'Test Yönetici',role:'manager'};
-test('on a phone the guest uses one QR, sends an order and sees its acknowledgement',async({page})=>{
+test('on a phone the customer signs up after scanning one QR, sends an order and sees its acknowledgement',async({page})=>{
  await page.setViewportSize({width:390,height:844});
  await page.addInitScript(()=>localStorage.setItem('trocki-cafe-company-device-v1','staff-token-must-not-be-used'));
  let staffRequests=0,submitted=0;
  await page.route('**/rest/v1/rpc/cafe2_snapshot',r=>{staffRequests++;return r.abort();});
  await page.route('**/rest/v1/rpc/cafe2_guest_menu',r=>r.fulfill({json:{name:'Deneme Kafe',table:3,products:[{...product,available:true}]}}));
- await page.route('**/rest/v1/rpc/cafe2_guest_submit',r=>{
+ await page.route('**/rest/v1/rpc/cafe2_guest_submit_member',r=>{
   const args=r.request().postDataJSON();submitted++;
   expect(args.p_key).toBe(key);expect(args.p_total).toBe(4000);
+  expect(args).toMatchObject({p_first:'Ada',p_last:'Deniz',p_phone:'05321112233'});
   expect(args.p_items).toEqual([{productId:'cay',qty:1}]);
   return r.fulfill({json:'waiting'});
  });
@@ -20,7 +21,13 @@ test('on a phone the guest uses one QR, sends an order and sees its acknowledgem
  await expect(page.getByRole('heading',{name:'Deneme Kafe'})).toBeVisible();
  await expect(page.getByText(/Masa 3 · Menüden/)).toBeVisible();
  await page.getByRole('button',{name:'Sepete Ekle'}).click();
- await page.getByRole('button',{name:'Siparişi Gönder'}).click();
+ await expect(page.getByRole('button',{name:'Siparişi Gönder',exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Üye Ol ve Devam Et',exact:true}).click();
+ await page.getByLabel('Ad',{exact:true}).fill('Ada');
+ await page.getByLabel('Soyad',{exact:true}).fill('Deniz');
+ await page.getByLabel('Telefon numarası').fill('05321112233');
+ await page.getByRole('button',{name:'Profili Oluştur'}).click();
+ await page.getByRole('button',{name:'Siparişi Gönder',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Sipariş kasaya ulaştı'})).toBeVisible();
  await page.getByRole('button',{name:'Durumu Yenile'}).click();
  await expect(page.getByRole('heading',{name:'Siparişiniz alındı'})).toBeVisible();
