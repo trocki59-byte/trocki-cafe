@@ -101,12 +101,12 @@ function pickupChooser(){
  <p role="status">${e(searchMessage)}</p><div class="button-row">${foundShops.map(shop=>`<a class="button secondary" href="${e(pickupShopUrl(base,shop.key))}">${e(shop.name)}</a>`).join('')}</div></section>`;
 }
 const pickupLabels:Record<PickupStatus,[string,string]>={
- waiting:['Sipariş kasaya ulaştı','Kafenin siparişini onaylaması bekleniyor.'],
+ waiting:['Sipariş kasaya ulaştı','Siparişin hazır olduğunda burada görünür. Ödemeyi teslimde yapabilirsin.'],
  preparing:['Hazırlanıyor','Kafe siparişini hazırlıyor. Hazır olduğunda burada görünecek.'],
  ready:['Siparişin hazır','Teslim alırken adını veya sipariş kodunu söyle.'],
  delivered:['Teslim edildi','Afiyet olsun!'],
  cancelled:['Sipariş iptal edildi','Kafe siparişi iptal etti. Varsa kullanılan ödül iade edildi.'],
- expired:['Siparişin süresi doldu','Kafe süre içinde onaylamadı. Varsa kullanılan ödül iade edildi.']
+ expired:['Siparişin süresi doldu','Sipariş teslim alınmadığı için süresi doldu. Varsa kullanılan ödül iade edildi.']
 };
 function pendingPickupResult(){
  return `<section class="guest-panel" role="status"><h2>Sipariş kontrol ediliyor</h2><p>Tekrar denersen ikinci bir sipariş oluşmaz.</p>${button('Tekrar Dene','submit','button primary',sending)}</section>`;

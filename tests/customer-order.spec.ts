@@ -63,7 +63,7 @@ test('manager can open the selected table QR; cashier can approve its order',asy
  await expect(page.locator('[data-guest-pending]')).toBeHidden();
 });
 
-test('cashier sees pickup by name and moves it separately through ready and physical collection',async({page})=>{
+test('cashier sees pickup by name and can take payment immediately without an approval',async({page})=>{
  let state='waiting'; const id='11111111-1111-4111-8111-111111111112';
  await page.addInitScript(()=>localStorage.setItem('trocki-cafe-company-device-v1','test-staff'));
  await page.route('**/rest/v1/rpc/cafe2_snapshot',r=>r.fulfill({json:{companyName:'Mola Cafe',staff:manager,bills:[],tableCount:12,products:[product],members:[manager],staffNames:{}}}));
@@ -78,11 +78,11 @@ test('cashier sees pickup by name and moves it separately through ready and phys
  await page.goto(start);
  await page.getByRole('button',{name:/Gel-Al Siparişleri/}).click();
  await expect(page.getByRole('heading',{name:'Ada Deniz'})).toBeVisible();
- await page.getByRole('button',{name:'Hazırlamaya Al'}).click();
- await page.getByRole('button',{name:'Hazır',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Hazırlamaya Al'})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Hazır',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Nakit Alındı ve Teslim Et'}).click();
  await expect(page.getByText('Bekleyen gel-al siparişi yok.')).toBeVisible();
- expect(steps).toEqual(['prepare','ready','cash']);
+ expect(steps).toEqual(['cash']);
 });
 
 test('manager can print a cafe-specific pickup installation QR and its phone link opens the guide',async({page})=>{

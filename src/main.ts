@@ -140,11 +140,11 @@ function paintPickupQueue(){
  const rows=pickupOrders;
  document.querySelectorAll<HTMLElement>('[data-pickup-count]').forEach(el=>{el.hidden=!rows.length;el.textContent=' · '+rows.length;});
  const content=modal.querySelector<HTMLElement>('[data-pickup-content]');if(!content)return;
- const labels={waiting:'Onay bekliyor',preparing:'Hazırlanıyor',ready:'Teslime hazır',delivered:'Teslim edildi',expired:'Süresi doldu',cancelled:'İptal edildi'};
+ const labels={waiting:'Yeni sipariş',preparing:'Hazırlanıyor',ready:'Teslime hazır',delivered:'Teslim edildi',expired:'Süresi doldu',cancelled:'İptal edildi'};
  const controls=(o:PickupOrder)=>{
   const action=(label:string,step:PickupStep,primary=false)=>btn(label,`pickup-step:${e(o.id)}:${step}`,'button '+(primary?'primary':'secondary'),'',pickupWorking?'disabled':'');
-  return (o.status==='waiting'?action('Hazırlamaya Al','prepare',true):o.status==='preparing'?action('Hazır','ready',true):
-   o.total?action('Nakit Alındı ve Teslim Et','cash',true)+action('Kart (Fiziksel POS) ve Teslim Et','card'):action('Ücretsiz Teslim Et','gift',true))+action('İptal Et','cancel');
+  const deliver=o.total?action('Nakit Alındı ve Teslim Et','cash',true)+action('Kart (Fiziksel POS) ve Teslim Et','card'):action('Ücretsiz Teslim Et','gift',true);
+  return deliver+(o.status==='ready'?'':action('Hazır','ready'))+action('İptal Et','cancel');
  };
  const html=(pickupError?`<p role="status">${e(pickupError)}</p>`:'')+(rows.length?`<div class="guest-inbox">${rows.map(o=>`<article class="guest-inbox-card">
   <div class="section-top"><h3>${e(o.name)}</h3><strong>${money(o.total)}</strong></div>
@@ -526,7 +526,7 @@ async function handle(action:string){const [kind,...parts]=action.split(':');con
  else if(kind==='show-menu')document.querySelector('#menu-section')?.scrollIntoView({behavior:'smooth'});
  else if(kind==='close-modal')modal.close();
  else if(kind==='business-install-qr'&&business)businessInstallQr();
- else if(kind==='pickup-queue'&&guestQueueReady()){showModal('<h2>Gel-Al Siparişleri</h2><div data-pickup-content></div>');paintPickupQueue();void refreshPickupQueue();}
+ else if(kind==='pickup-queue'&&guestQueueReady()){showModal('<h2>Gel-Al Siparişleri</h2><p class="muted">Siparişler doğrudan bu ekrana gelir. Hazır olduğunda müşteriyi adıyla çağırın veya garsonla gönderin. Tahsilatı teslim sırasında kaydedin.</p><div data-pickup-content></div>');paintPickupQueue();void refreshPickupQueue();}
  else if(kind==='pickup-settings')await pickupSettings();
  else if(kind==='pickup-on'&&confirm('Kafe adınız müşteri uygulamasında aranabilir olacak ve kasaya gel-al siparişleri gelebilecek. Açmak istiyor musunuz?'))await pickupSettings(true);
  else if(kind==='pickup-off'&&confirm('Yeni gel-al siparişleri kapansın mı? Mevcut siparişler kasada kalır.'))await pickupSettings(false);
