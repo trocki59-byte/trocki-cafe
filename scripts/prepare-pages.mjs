@@ -23,6 +23,16 @@ manifest.name='Troçki Kafe · İşletme';manifest.short_name='Kafe İşletme';
 manifest.id='./';manifest.start_url='./?source=pwa';manifest.scope='./';
 manifest.icons=manifest.icons.map(icon=>({...icon,src:'../'+icon.src}));
 writeFileSync(resolve(businessDir,'manifest.webmanifest'),JSON.stringify(manifest,null,2));
+const guestDir=resolve(businessDir,'musteri');
+mkdirSync(guestDir,{recursive:true});
+writeFileSync(resolve(guestDir,'index.html'),businessEntry
+ .replace('href="../"','href="../../"')
+ .replace('href="./isletme/manifest.webmanifest"','href="./isletme/musteri/manifest.webmanifest"')
+ .replaceAll('Troçki Kafe · İşletme','Troçki Kafe · Masa Menüsü')
+ .replace('Troçki Kafe İşletme','Troçki Kafe Menü'));
+const guestManifest={...manifest,name:'Troçki Kafe · Masa Menüsü',short_name:'Kafe Menü',id:'./',scope:'./',start_url:'./',icons:manifest.icons.map(icon=>({...icon,src:'../'+icon.src}))};
+writeFileSync(resolve(guestDir,'manifest.webmanifest'),JSON.stringify(guestManifest,null,2));
+
 const fingerprint=createHash('sha256');
 for(const file of ['sw.js','offline.html','icons/icon-192.png','icons/icon-512.png','icons/maskable-512.png','icons/apple-touch-icon.png'])fingerprint.update(readFileSync(resolve(dist,file)));
 const version=fingerprint.digest('hex').slice(0,16);

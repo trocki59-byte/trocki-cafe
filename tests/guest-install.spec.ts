@@ -1,0 +1,48 @@
+import {test,expect} from '@playwright/test';
+const host='http://127.0.0.1:3011/trocki-cafe/isletme/';
+const clean=host+'musteri/', key='b'.repeat(64);
+const item={id:'cay',name:'Demleme Çay',price:4000,category:'Çaylar',icon:'tea',available:true};
+test('older table QR opens installable menu; locally registered user can order without SMS',async({page,context})=>{
+ await page.setViewportSize({width:390,height:844});
+ const outbound:any[]=[];
+ await page.route('**/rest/v1/rpc/**',r=>{
+  const n=r.request().url().split('/').pop();outbound.push(r.request().postDataJSON());
+  if(n==='cafe2_guest_menu')return r.fulfill({json:{name:'Deneme Kafe',table:2,products:[item]}});
+  if(n==='cafe2_guest_submit')return r.fulfill({json:'waiting'});
+  if(n==='cafe2_guest_status')return r.fulfill({json:'accepted'});
+  return r.abort();
+ });
+ await page.goto(host+'?musteri=1#masa='+key);
+ await expect(page).toHaveURL(clean+'#masa='+key);
+ await expect(page.locator('link[rel=manifest]')).toHaveAttribute('href','./isletme/musteri/manifest.webmanifest');
+ const manifest=await (await context.request.get(clean+'manifest.webmanifest')).json();
+ expect(manifest.start_url).toBe('./');
+ const icon = new URL(manifest.icons[0].src,clean).href;
+ expect((await context.request.get(icon)).ok()).toBe(true);
+ await page.getByRole('button',{name:'Müşteri Profili',exact:true}).click();
+ await expect(page.locator('#guest-profile-form input')).toHaveCount(1);
+ await page.getByLabel('Telefon numarası').fill('05321112233');
+ await page.getByRole('button',{name:'Profili Oluştur'}).click();
+ await page.getByRole('button',{name:'Sepete Ekle',exact:true}).click();
+ await page.getByRole('button',{name:'Siparişi Gönder',exact:true}).click();
+ await page.getByRole('button',{name:'Durumu Yenile',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Siparişiniz alındı'})).toBeVisible();
+ await page.getByRole('button',{name:'Profilim'}).click();
+ await expect(page.getByText('Deneme Kafe · Masa 2')).toBeVisible();
+ expect(JSON.stringify(outbound)).not.toMatch(/05321112233/);
+ await page.getByRole('button',{name:'Kapat',exact:true}).click();
+ await page.goto(clean);
+ await expect(page.getByRole('button',{name:'QR Kodunu Okut'})).toBeVisible();
+ await page.getByRole('button',{name:'Profilim'}).click();
+ await expect(page.getByText('Deneme Kafe · Masa 2')).toBeVisible();
+ await page.getByRole('button',{name:'Profili ve Yerel Geçmişi Sil'}).click();
+ await page.getByRole('button',{name:'Sil',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Müşteri Profili',exact:true})).toBeVisible();
+});
+test('clean customer welcome page has a phone install guide and camera fallback',async({page})=>{
+ await page.goto(clean+'?kur=1');
+ await expect(page.getByText('Paylaş → Ana Ekrana Ekle → Ekle')).toBeVisible();
+ await page.getByRole('button',{name:'Kapat',exact:true}).click();
+ await page.getByRole('button',{name:'QR Kodunu Okut'}).click();
+ await expect(page.getByRole('status').getByText(/Kamera açılamadı/)).toBeVisible();
+});

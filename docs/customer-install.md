@@ -1,0 +1,2 @@
+# Müşteri menüsü ve cihaz profili
+Mevcut ve yeni basılı masa QR'ları ayrı müşteri ekranına gider. Ana ekran kısayolu her açılışta masa seçmeden, QR okuma ekranıyla başlar. Telefon tarayıcısında kurmadan da sipariş verilir. Profil isteğe bağlıdır; telefon numarası yalnızca cihazda tutulur. SMS, onay, personel hesabı ve diğer cihazdan numara arayarak giriş yok. Bu cihazda profile geçildikten sonra gönderilen siparişlerin sınırlı özeti saklanabilir; silme profili ve yerel geçmişi kaldırır. Sunucuda ad ve telefon tutulmaz, ödeme davranışı değişmez.

@@ -1,3 +1,4 @@
+import {guestAppUrl} from '../pwa/guest-qr.ts';
 import {deployedConnection} from './deployment.ts';
 export type GuestItem={productId:string;qty:number;note?:string};
 export type GuestProduct={id:string;name:string;category:string;price:number;icon:string;available:boolean};
@@ -16,6 +17,6 @@ export async function guestRequest<T>(method:string,body:Record<string,unknown>)
 export function guestMenuUrl(key:string){
  if(!/^[a-f0-9]{64}$/.test(key))throw Error('Masa kodu geçersiz.');
  // The code stays in the URL fragment and is not sent to static hosting.
- const url=new URL(location.pathname,location.origin);
- url.searchParams.set('musteri','1');url.hash='masa='+key;return url.href;
+ const url=guestAppUrl(new URL(import.meta.env.BASE_URL,document.baseURI).href);
+ url.hash='masa='+key;return url.href;
 }

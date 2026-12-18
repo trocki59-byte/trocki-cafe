@@ -1,19 +1,72 @@
+import {cleanGuestProfile,rememberGuestOrder,type GuestProfile,type GuestHistory} from './data/guest-profile.ts';
+import {isInstalled,registerInstallation,requestInstallation} from './pwa/install.ts';
+import {guestAppUrl} from './pwa/guest-qr.ts';
 import {guestRequest,type GuestMenu,type GuestItem,type GuestOrderStatus} from './data/guest.ts';
 import {money,type Product} from './domain/bill.ts';
 import {categoryMatches,packageTabs,hasPackagingArt,productMedia} from './ui/product-media.ts';
 import {escape as e,icon} from './ui/icons.ts';
 
 const root=document.querySelector<HTMLDivElement>('#app')!;
+const dialog=document.querySelector<HTMLDialogElement>('#modal')!;
+const base=new URL(import.meta.env.BASE_URL,document.baseURI).href;
+const appUrl=guestAppUrl(base);
+const profileKey='trocki-cafe-guest-profile-v1';
+type LocalProfile={id:string;details:GuestProfile;history:GuestHistory[]};
+let profile:LocalProfile|null=null;
+try{const raw=JSON.parse(localStorage.getItem(profileKey)||'null') as LocalProfile|null;if(raw?.id&&raw.details&&Array.isArray(raw.history))profile=raw;}catch{/* No saved profile. */}
+function saveProfile(p:LocalProfile|null){
+ if(p)localStorage.setItem(profileKey,JSON.stringify(p));else localStorage.removeItem(profileKey);
+ profile=p;
+}
+function guestDialog(title:string,content:string){
+ if(dialog.open)dialog.close();
+ dialog.innerHTML=`<header class="guest-dialog-head"><h2>${e(title)}</h2><button type="button" data-guest-dialog="close" aria-label="Kapat">×</button></header>`+content;
+ dialog.showModal();
+}
+function installGuide(){
+ guestDialog('Telefonuna ekle','<p><strong>iPhone:</strong> Safari’de <strong>Paylaş → Ana Ekrana Ekle → Ekle</strong>.</p><p><strong>Android:</strong> Chrome menüsünden <strong>Uygulamayı yükle</strong> veya <strong>Ana ekrana ekle</strong>.</p><p class="muted">Simgeyi açtığında masandaki QR kodunu yeniden okut. Kurmadan da sipariş verebilirsin.</p>');
+}
+function showProfile(){
+ const d=profile?.details;
+ const statusesLocal={waiting:'Kasaya iletildi',accepted:'Kasa onayladı',rejected:'Kabul edilmedi',expired:'Süresi doldu'};
+ const h=profile?.history.map(r=>`<li><strong>${e(r.place)} · Masa ${r.table}</strong><br><small>${e(new Date(r.date).toLocaleString('tr-TR'))} · ${money(r.total)} · ${statusesLocal[r.status]}</small></li>`).join('')||'<li>Bu cihazda henüz kayıtlı sipariş yok.</li>';
+ guestDialog(d?'Müşteri Profilim':'Müşteri Profili',`<p>Profil isteğe bağlı. Bilgilerin ve sipariş geçmişin yalnızca bu tarayıcıda saklanır; SMS gönderilmez.</p>
+ <form id="guest-profile-form">
+ <label class="field">Telefon numarası<input type="tel" name="phone" autocomplete="tel" maxlength="30" value="${e(d?.phone||'')}" required></label>
+ <button class="button primary wide" type="submit">${d?'Profili Güncelle':'Profili Oluştur'}</button>
+ <p class="form-error" role="alert"></p></form>
+ ${d?`<h3>Bu cihazdaki siparişler</h3><ul class="guest-history">${h}</ul><button type="button" class="button secondary" data-guest-dialog="delete">Profili ve Yerel Geçmişi Sil</button>`:''}`);
+}
+dialog.addEventListener('submit',event=>{
+ const form=event.target as HTMLFormElement;if(form.id!=='guest-profile-form')return;event.preventDefault();
+ const f=new FormData(form);
+ try{
+  const details=cleanGuestProfile(String(f.get('phone')));
+  saveProfile({id:profile?.id??crypto.randomUUID(),details,history:profile?.history??[]});dialog.close();render();
+ }catch(err){const n=form.querySelector('[role=alert]');if(n)n.textContent=msg(err);}
+});
+dialog.addEventListener('click',event=>{
+ const action=(event.target as Element).closest<HTMLButtonElement>('[data-guest-dialog]')?.dataset.guestDialog;
+ if(action==='close')dialog.close();
+ if(action==='delete')guestDialog('Yerel profil silinsin mi?','<p>Bu cihazdaki profil ve geçmiş silinir. Kasaya iletilmiş siparişler silinmez.</p><button type="button" class="button secondary" data-guest-dialog="confirm-delete">Sil</button><p class="form-error" role="alert"></p>');
+ if(action==='confirm-delete'){try{saveProfile(null);dialog.close();render();}catch{const n=dialog.querySelector('[role=alert]');if(n)n.textContent='Profil silinemedi. Tarayıcı depolamasını kontrol et.';}}
+});
+
 const key=new URLSearchParams(location.hash.slice(1)).get('masa')||'';
 const isKey=/^[a-f0-9]{64}$/.test(key);
 const storageKey='trocki-cafe-guest:'+key;
-type Order={id:string;items:GuestItem[];total:number;status?:GuestOrderStatus};
+type Order={id:string;items:GuestItem[];total:number;status?:GuestOrderStatus;profileId?:string;date?:number};
 let menu:GuestMenu|null=null,category='Tümü',query='',error='',loading=true,sending=false;
 let cart=new Map<string,number>();
 let current:Order|null=null;
 try{current=JSON.parse(sessionStorage.getItem(storageKey)||'null');}catch{/* No prior order in this tab. */}
 const msg=(err:unknown)=>err instanceof Error?err.message:'Bağlantı kurulamadı.';
-function remember(){try{if(current)sessionStorage.setItem(storageKey,JSON.stringify(current));else sessionStorage.removeItem(storageKey);}catch{/* Browser storage is optional. */}}
+function remember(){
+ try{if(current)sessionStorage.setItem(storageKey,JSON.stringify(current));else sessionStorage.removeItem(storageKey);}catch{/* Browser storage is optional. */}
+ if(current?.status&&current.profileId&&profile?.id===current.profileId&&menu){
+  try{saveProfile({...profile,history:rememberGuestOrder(profile.history,{id:current.id,place:menu.name,table:menu.table,date:current.date??Date.now(),total:current.total,status:current.status})});}catch{/* The order is still live if local profile storage is unavailable. */}
+ }
+}
 const statuses:Record<GuestOrderStatus,[string,string]>={
  waiting:['Sipariş kasaya ulaştı','Kasanın onayı bekleniyor. Bu ekrandan durumu takip edebilirsin.'],
  accepted:['Siparişiniz alındı','Kasa siparişi onayladı. Ödeme kasada alınır.'],
@@ -30,6 +83,7 @@ function render(){
  const {rows,total,units}=totals();
  const products=(menu?.products||[]).map(p=>({...p,active:true} satisfies Product));
  const groups=['Tümü',...packageTabs(products),...new Set(products.map(p=>p.category))];
+ const tools=`<div class="guest-entry-tools">${button(profile?'Profilim':'Müşteri Profili','profile')}${!isInstalled()?button('Telefona Ekle','install'):''}${isInstalled()&&menu?button('Başka Masa QR’ı','scan'):''}</div>`;
  const welcome=`<header class="guest-hero"><div class="guest-shell"><span class="guest-kicker">MASADAN SİPARİŞ</span><h1>${e(menu?.name||'Troçki Kafe')}</h1>${menu?`<p>Masa ${menu.table} · Menüden seç, siparişini kasaya gönder.</p>`:'<p>Masanızdaki QR kodu ile menüyü açın.</p>'}</div></header>`;
  let main='';
  if(!menu)main=`<section class="guest-panel"><h2>${loading?'Menü yükleniyor…':'Menü açılamadı'}</h2>${error?`<p role="alert">${e(error)}</p>`:''}${isKey&&!loading?button('Tekrar Dene','refresh'):''}</section>`;
@@ -52,7 +106,8 @@ function render(){
   if(menu.acceptingOrders===false&&!current)main='<p role="status" class="guest-error">Kasa şu an bağlantıda değil. Menüyü inceleyebilirsin; sipariş için lütfen görevliye danış.</p>'+main;
   if(error)main=`<p class="guest-error" role="alert">${e(error)}</p>`+main;
  }
- root.innerHTML=welcome+`<main class="guest-shell guest-main">${main}</main>`;
+ if(!isKey)main=`<section class="guest-panel"><h2>Masa QR kodunu okut</h2><p>Menüyü açmak ve sipariş vermek için masanın üzerindeki QR kodunu kullan.</p>${button('QR Kodunu Okut','scan','button primary wide')}</section>`;
+ root.innerHTML=welcome+`<main class="guest-shell guest-main">${tools}${main}</main>`;
 }
 async function loadMenu(){
  if(!isKey){error='Lütfen kafenin masasında bulunan QR kodunu okut.';loading=false;render();return;}
@@ -73,7 +128,7 @@ async function submit(){
  if(sending||!menu||current?.status||(!current&&menu.acceptingOrders===false))return;
  if(!current){
   const {rows,total}=totals();if(!rows.length)return;
-  current={id:crypto.randomUUID(),total,items:rows.map(({p,qty})=>({productId:p.id,qty}))};
+  current={id:crypto.randomUUID(),total,profileId:profile?.id,date:Date.now(),items:rows.map(({p,qty})=>({productId:p.id,qty}))};
   remember();
  }
  const order=current;
@@ -91,7 +146,18 @@ root.addEventListener('click',ev=>{
  const target=(ev.target as HTMLElement).closest<HTMLButtonElement>('[data-guest]');
  if(!target||target.disabled)return;
  const action=target.dataset.guest!;
- if(action.startsWith('add:')){
+ if(action==='install'){
+  void requestInstallation().then(outcome=>{
+   if(outcome==='instructions'){
+    if(isKey){const clean=new URL(appUrl);clean.searchParams.set('kur','1');location.assign(clean.href);}
+    else installGuide();
+   }
+  }).catch(installGuide);
+ }else if(action==='profile')showProfile();
+ else if(action==='scan'){
+  guestDialog('Masa QR Kodunu Okut','<video autoplay muted playsinline class="guest-scan-video"></video><p role="status">Kamera açılıyor…</p>');
+  void import('./pwa/guest-scan.ts').then(m=>{if(dialog.open&&dialog.querySelector('video'))return m.scanTable(dialog,base);});
+ }else if(action.startsWith('add:')){
   if(current)return;
   const id=action.slice(4),count=cart.get(id)||0;
   if(!menu?.products.find(p=>p.id===id&&p.available)||count>=20)return;
@@ -112,6 +178,9 @@ root.addEventListener('input',ev=>{
  query=input.value;render();document.querySelector<HTMLInputElement>('#guest-search')?.focus();
 });
 document.title='Troçki Kafe · Masa Menüsü';
-document.querySelector('link[rel="manifest"]')?.remove();
+registerInstallation();
+window.addEventListener('appinstalled',render);
+window.addEventListener('hashchange',()=>location.reload());
+if(!isKey&&!isInstalled()&&new URLSearchParams(location.search).get('kur')==='1')installGuide();
 void loadMenu();
 setInterval(()=>void checkStatus(),4500);

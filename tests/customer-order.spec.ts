@@ -46,7 +46,7 @@ test('manager can open the selected table QR; cashier can approve its order',asy
  await page.goto(start);
  await page.getByRole('button',{name:'Masa QR Menüsü'}).click();
  await expect(page.getByRole('img',{name:'Masa 3 sipariş QR kodu'})).toBeVisible();
- await expect(page.getByRole('link',{name:'Menüyü Aç'})).toHaveAttribute('href',start+'?musteri=1#masa='+key);
+ await expect(page.getByRole('link',{name:'Menüyü Aç'})).toHaveAttribute('href',start+'musteri/#masa='+key);
  await page.getByRole('button',{name:'Pencereyi kapat'}).click();
  const card=page.locator('[data-guest-pending]').getByRole('button',{name:'Adisyona Ekle'});
  await card.click();
