@@ -1,3 +1,4 @@
+import {OfflineOutbox,type CashSale} from './offline-outbox.ts';
 import type {GuestOrder,GuestOrderStatus} from './guest.ts';
 import {CafeClient,type Pending} from './client.ts';
 import {deployedConnection} from './deployment.ts';
@@ -45,6 +46,19 @@ export class BusinessClient extends CafeClient {
  get isDemo(){return false;}
  private get token(){return cashierTerminal?this.terminalToken:localStorage.getItem(sessionKey)||'';}
  get pendingKey(){return 'trocki-cafe-company-pending:'+this.userId;}
+ private verifiedCashier:{actor:string;token:string;at:number}|null=null;
+ private outbox(){return new OfflineOutbox(localStorage,this.userId);}
+ offlineSales(){return this.token&&this.userId!=='demo'?this.outbox().list():[];}
+ canRecordOffline(){const v=this.verifiedCashier;return !!v&&v.token===this.token&&v.actor===this.userId&&Date.now()-v.at<8*60*60*1000;}
+ recordOffline(action:CashSale){if(!this.canRecordOffline()||this.pending)throw Error('Nakit satış için bağlı kasayı açın; bekleyen işlemi önce doğrulayın.');this.outbox().add(action,crypto.randomUUID(),new Date().toISOString());}
+ syncOffline(){
+  const token=this.token;
+  if(!token||!this.canRecordOffline())return Promise.resolve(undefined);
+  const box=this.outbox(), send=()=>box.flush(row=>this.request<View>('cafe2_offline_cash_sale',{p_token:token,a:row.action,request_id:row.id,p_recorded_at:row.at}));
+  return navigator.locks?navigator.locks.request(box.prefix,send):send();
+ }
+ reportCashierAvailable(){return this.request<boolean>('cafe2_register_presence',{p_token:this.token});}
+
  private async request<T>(path:string,data:Record<string,unknown>):Promise<T>{
   const res=await fetch(deployedConnection.url+'/rest/v1/rpc/'+path,{
    method:'POST',headers:{apikey:deployedConnection.key,'Content-Type':'application/json'},
@@ -61,6 +75,7 @@ export class BusinessClient extends CafeClient {
    if(token!==this.token)throw Error('Oturum değişti.');
    if(cashierTerminal&&state.staff.role!=='cashier'){this.forgetCashier(token);return null;}
    this.userId=state.staff.id;
+   this.verifiedCashier=state.staff.role==='waiter'?null:{actor:state.staff.id,token,at:Date.now()};
    if(cashierTerminal){
     const profiles=readTerminalProfiles(), entry=profiles.find(p=>p.token===token);
     if(entry&&entry.name!==state.staff.name){entry.name=state.staff.name;localStorage.setItem(terminalKey,JSON.stringify(profiles));}

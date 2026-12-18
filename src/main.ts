@@ -18,6 +18,7 @@ let staffCardEpoch=0;
 const client=business||new CafeClient();const app=document.querySelector<HTMLDivElement>('#app')!;const modal=document.querySelector<HTMLDialogElement>('#modal')!;
 let view:View|null=null,page='tables',selected=3,category='Tümü',search='',filter='all',busy=false,online=false,lastSync='',loginError='';
 let loginEmail='',loginMessage='';
+let syncingOffline=false,offlineError='',lastPresence=0;
 let deviceToken=new URLSearchParams(location.hash.slice(1)).get('device_login')||'';
 if(deviceToken)history.replaceState(null,'',location.pathname+location.search);
 let cart:Record<string,{qty:number;note:string}>={},counterCart:typeof cart={};
@@ -56,6 +57,7 @@ function cashierSwitchControls(){
  return cashierTerminal&&view?`<span class="staff-terminal-identity">${staffAvatar(view.staff.id,false,view.staff.name)}<span class="staff-terminal-name">${e(view.staff.name)}</span></span>${btn('Kasiyer Değiştir','cashier-switch','button secondary','user')}`:'';
 }
 function verifyShiftReady(){
+ if(business?.offlineSales().length){toast('Kasiyer değiştirmeden önce bekleyen nakit kayıtlarını aktarın.',true);return false;}
  if(busy||client.pending){toast('Önce bekleyen işlemi tamamlayın.',true);return false;}
  if(Object.keys(cart).length||Object.keys(counterCart).length){toast('Kasiyer değiştirmeden önce açık sepeti tamamlayın veya boşaltın.',true);return false;}
  return true;
@@ -292,7 +294,24 @@ function members(){if(business)return `<section class="surface"><div class="sect
 function setup(){return `${heading('Ortak sistemi kurun','Bir kez kurun; kasa ve garsonlar aynı masalarda çalışsın.')}${installationCard()}<div class="setup-layout"><section class="surface setup-steps"><div class="setup-step"><span>1</span><div><h2>Supabase projesini oluşturun</h2><p><a href="https://supabase.com/dashboard" target="_blank" rel="noopener">Supabase panelinde</a> yeni bir proje açın. Proje ücretlerini ve kullanım sınırlarını kendi planınıza göre kontrol edin.</p></div></div><div class="setup-step"><span>2</span><div><h2>Veritabanını hazırlayın</h2><p>Aşağıdaki SQL dosyasını indirin. Supabase’de <strong>SQL Editor → New query</strong> açıp içeriğini yapıştırın ve <strong>Run</strong> ile bir kez çalıştırın.</p><a class="button secondary" href="${import.meta.env.BASE_URL}setup.sql" download="trocki-cafe-setup.sql">${icon('products')} Veritabanı Dosyasını İndir</a><p class="muted">Mevcut veritabanında tekrar çalıştırmayın. Bu dosya yeni proje içindir.</p></div></div><div class="setup-step"><span>3</span><div><h2>İlk yöneticiyi tanımlayın</h2><p><strong>Authentication → Users → Add user</strong> ile e-posta/şifreli, doğrulanmış kullanıcı oluşturun. Kullanıcının UUID değerini kopyalayın. SQL Editor’de aşağıdaki sorguyu UUID’yi değiştirerek çalıştırın:</p><pre><code>insert into private.staff (id, name, role)
 values ('KULLANICI_UUID', 'Yönetici', 'manager');</code></pre><p>Garson ve kasiyerleri de Authentication bölümünde oluşturun; ardından uygulamadaki <strong>Ayarlar → Personel Ekle</strong> bölümünden yetkilendirin. Genel kullanıcı kaydını Authentication ayarlarından kapatabilirsiniz.</p></div></div><div class="setup-step"><span>4</span><div><h2>Her cihazı aynı projeye bağlayın</h2><p>Projenin <strong>Connect / API Keys</strong> bölümündeki proje adresini ve <strong>publishable key</strong> değerini alın. Her cihazda aşağıdaki bağlantı alanına aynı değerleri girin, ardından kendi personel hesabıyla giriş yapın.</p><p><strong>Secret veya service_role anahtarını kullanmayın.</strong> Veriler giriş yapan ve yetkilendirilen personelle paylaşılır.</p>${btn('Proje Bilgilerini Gir','connection','button primary','plus')}</div></div><div class="setup-step"><span>5</span><div><h2>İki cihazla kontrol edin</h2><p>Garson hesabıyla bir masaya çay ekleyin. Kasa ekranında yaklaşık 3 saniye içinde görünmesini kontrol edin. Kasadan ödeme alıp masanın iki cihazda da boşaldığını doğrulayın.</p></div></div></section><aside class="surface setup-note"><span class="setup-note-icon">${icon('coffee',35)}</span><h2>Tek bağlantı.<br/>Tüm ekip.</h2><p>GitHub Pages uygulamayı yayınlar. Supabase personel girişlerini ve ortak kayıtları tutar.</p><ul><li>Telefon ve tablet uyumlu</li><li>Personel bazlı yetkilendirme</li><li>Nakit ve kart ödeme kaydı</li><li>Ortak masa ve siparişler</li></ul><p class="muted">Kart seçimi, POS cihazında alınan ödemenin kaydıdır. Uygulama karttan para çekmez.</p></aside></div>`;}
 function login(){if(deviceToken)return `<div class="login-wrap"><section class="login-card"><span class="login-icon">${icon('coffee',42)}</span><h1>Güvenli cihaz girişi</h1><p>Tek kullanımlık yönetici bağlantısı. Bu cihazda oturumu açın.</p><p role="alert" class="form-error">${e(loginError)}</p>${btn(busy?'Giriş yapılıyor…':'Troçki Cafe’ye Gir','device-login','button primary wide','',busy?'disabled':'')}</section></div>`;return `<div class="login-wrap"><section class="login-card"><span class="login-icon">${icon('coffee',42)}</span><h1>Hoş geldiniz.</h1>${readConnection()?.url==='https://stpusxgkmfdgczjmzxgw.supabase.co'?`<form id="device-code-form"><p>İlk kurulumda tek kullanımlık cihaz kodunu girin. Sonraki açılışlarda bu cihazdaki oturum kullanılır.</p><label class="field">Cihaz kodu<input name="code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="72" required placeholder="Kodu buraya yapıştırın"/></label><button class="button primary wide" type="submit" ${busy?'disabled':''}>${busy?'Lütfen bekleyin…':'Bu Cihazı Bağla'}</button></form>`:''}<p>Kayıtlı e-posta adresinizi girin. E-postanıza gelen giriş bağlantısını bu cihazda açın. Şifre gerekmez, oturumunuz açık kalır.</p><form id="login-form"><label class="field">E-posta<input type="email" name="email" autocomplete="email" inputmode="email" required placeholder="isim@kafe.com" value="${e(loginEmail)}"/></label><p class="form-error" role="alert">${e(loginError)}</p><p role="status" aria-live="polite">${e(loginMessage)}</p><button class="button primary wide" type="submit" ${busy?'disabled':''}>${busy?'Lütfen bekleyin…':'Giriş Bağlantısı Gönder'}</button></form><div class="login-links">${btn('Bağlantı Ayarları','connection','text-button')}${btn('Kurulum Rehberi','nav:setup','text-button')}</div></section></div>`;}
-function render(){app.innerHTML=`${sidebar()}<div class="main-shell">${header()}${demoBanner()}${view&&client.pending?`<div class="pending-banner">Bir işlemin sonucu bekleniyor. Yeni işlemden önce aynı kaydı tekrar deneyin. ${btn('Tekrar Dene','retry','button secondary','refresh',busy?'disabled':'')}</div>`:''}${page==='tables'&&isMolaCafe()?companyEmblem(true):''}<main>${view?(page==='tables'?tablesPage():page==='counter'&&canCounter()?counterPage():page==='products'?heading('Ürünler','Menünün en güzel hali.')+`<section class="surface">${business&&view.staff.role==='manager'?btn('Standart Menüyü Ekle','seed-business-menu','button secondary','plus',busy?'disabled':''):''}${catalog(true)}</section>`:page==='reports'?reports():page==='settings'?settings():business?settings():setup()):business?businessEntry():page==='setup'?setup():login()}</main><footer class="main-footer"><span>Troçki-Cafe <span class="version">v1.0</span></span><span>${client.isDemo?'Keyifli bir servis için tasarlandı.':lastSync?`Son güncelleme ${lastSync}`:'Personel girişi bekleniyor'}</span></footer></div>`;void paintStaffAvatars();void paintCompanyLogo();paintGuestQueue();}
+function offlineBanner(){
+ if(!view||!business||!canPay())return '';
+ const rows=business.offlineSales();
+ if(online&&!rows.length&&!offlineError)return '';
+ return `<div class="pending-banner" role="status">${!online?'İnternet bağlantısı yok. Yalnız tezgâhta nakit satış kaydedilebilir. ':''}${rows.length?`${rows.length} nakit satış bu cihazda, henüz kasaya aktarılmadı. ${money(rows.reduce((sum,r)=>sum+r.action.expectedTotal,0))}`:''}
+ ${offlineError?`<strong>${e(offlineError)}</strong> Kayıtlar silinmedi. Yöneticiyle kontrol edin; yeniden tahsil etmeyin. `:''}
+ ${rows.length&&online?btn('Kayıtları Aktar','offline-sync','button secondary','refresh',syncingOffline||!!client.pending?'disabled':''):''}</div>`;
+}
+async function syncOffline(){
+ if(!view||!business||!online||syncingOffline||client.pending||!business.offlineSales().length)return;
+ syncingOffline=true;const actor=view.staff.id;
+ try{
+  const next=await business.syncOffline();
+  if(next&&view?.staff.id===actor){view=next;offlineError='';toast('Bekleyen nakit satışlar aktarıldı.');}
+ }catch(err){if(view?.staff.id===actor)offlineError=errorMessage(err);}
+ finally{syncingOffline=false;if(view?.staff.id===actor)render();}
+}
+function render(){app.innerHTML=`${sidebar()}<div class="main-shell">${header()}${demoBanner()}${offlineBanner()}${view&&client.pending?`<div class="pending-banner">Bir işlemin sonucu bekleniyor. Yeni işlemden önce aynı kaydı tekrar deneyin. ${btn('Tekrar Dene','retry','button secondary','refresh',busy?'disabled':'')}</div>`:''}${page==='tables'&&isMolaCafe()?companyEmblem(true):''}<main>${view?(page==='tables'?tablesPage():page==='counter'&&canCounter()?counterPage():page==='products'?heading('Ürünler','Menünün en güzel hali.')+`<section class="surface">${business&&view.staff.role==='manager'?btn('Standart Menüyü Ekle','seed-business-menu','button secondary','plus',busy?'disabled':''):''}${catalog(true)}</section>`:page==='reports'?reports():page==='settings'?settings():business?settings():setup()):business?businessEntry():page==='setup'?setup():login()}</main><footer class="main-footer"><span>Troçki-Cafe <span class="version">v1.0</span></span><span>${client.isDemo?'Keyifli bir servis için tasarlandı.':lastSync?`Son güncelleme ${lastSync}`:'Personel girişi bekleniyor'}</span></footer></div>`;void paintStaffAvatars();void paintCompanyLogo();paintGuestQueue();}
 function showModal(content:string){modal.innerHTML=`<div class="modal-header">${btn('','close-modal','icon-button','close','aria-label="Pencereyi kapat"')}</div>${content}`;modal.showModal();}
 function productModal(p?:Product){showModal(`<h2>${p?'Ürünü Düzenle':'Yeni Ürün'}</h2><p class="muted">Fiyat değişikliği kayıtlı siparişleri etkilemez.</p><form id="product-form" data-id="${e(p?.id||crypto.randomUUID())}"><label class="field">Ürün adı<input name="name" value="${e(p?.name||'')}" maxlength="80" required/></label><label class="field">Kategori<select name="category">${categories.map(c=>`<option ${p?.category===c?'selected':''}>${c}</option>`).join('')}</select></label><label class="field">Fiyat (₺)<input name="price" value="${p?(p.price/100).toFixed(2):''}" inputmode="decimal" required/></label><label class="checkbox"><input type="checkbox" name="active" ${!p||p.active?'checked':''}/> Satışa açık</label><button class="button primary wide" type="submit">Ürünü Kaydet</button></form>${p?btn('Stok Düzenle','stock:'+e(p.id),'button secondary wide','products'):''}`);}
 function stockModal(p:Product){
@@ -304,16 +323,34 @@ function paymentModal(){const b=billAt(selected);if(!b)return;showModal(`<span c
 function counterPaymentModal(){
  if(!canCounter()||client.pending||busy||!Object.keys(counterCart).length)return;
  const amount=draftTotalFor(counterCart);
- showModal(`<h2>Tezgâh Ödemesi</h2><p>Satış toplamı: <strong>${money(amount)}</strong></p><form id="counter-payment-form" data-total="${amount}"><fieldset class="payment-methods"><legend>Ödeme türü</legend><label><input type="radio" name="method" value="cash" checked/>${icon('cash')} Nakit</label><label><input type="radio" name="method" value="card"/>${icon('card')} Kart</label></fieldset><p class="muted footnote">Alınan ödemeyi kaydeder. Uygulama karttan para çekmez.</p><button class="button primary wide" type="submit">Satışı Tamamla</button></form>`);
+ showModal(`<h2>Tezgâh Ödemesi</h2><p>Satış toplamı: <strong>${money(amount)}</strong></p><form id="counter-payment-form" data-total="${amount}"><fieldset class="payment-methods"><legend>Ödeme türü</legend><label><input type="radio" name="method" value="cash" checked/>${icon('cash')} Nakit</label><label><input type="radio" name="method" value="card" ${online?'':'disabled'}/>${icon('card')} Kart</label></fieldset><p class="muted footnote">${online?'Alınan ödemeyi kaydeder. Uygulama karttan para çekmez.':'Yalnız alınmış nakit kaydedilir. Satış, bağlantı gelene kadar bu cihazda bekler.'}</p><button class="button primary wide" type="submit">${online?'Satışı Tamamla':'Nakit Satışı Bu Cihaza Kaydet'}</button></form>`);
 }
 function connectionModal(){const c=readConnection();showModal(`<h2>Ortak Sistem Bağlantısı</h2><p class="muted">Tüm cihazlarda aynı proje bilgilerini kullanın. Her personel kendi hesabıyla giriş yapar.</p><form id="connection-form"><label class="field">Supabase proje adresi<input name="url" type="url" required placeholder="https://proje.supabase.co" value="${e(c?.url||'')}"/></label><label class="field">Publishable / anon anahtarı<textarea name="key" rows="3" required placeholder="sb_publishable_…">${e(c?.key||'')}</textarea></label><p class="muted footnote">Secret / service_role anahtarı girmeyin. Bu bilgiler bu tarayıcıda saklanır.</p><button class="button primary wide" type="submit">Kaydet ve Girişe Geç</button></form>${c?btn('Bu cihazı deneme moduna al','disconnect','button secondary wide'):''}`);}
 async function memberModal(id?:string){const m=view!.members.find(m=>m.id===id);if(business){const epoch=++staffCardEpoch;const profile=m?await business.readStaffProfile(m.id):null;if(epoch!==staffCardEpoch||page!=='settings'||view?.staff.role!=='manager')return;showModal(`<h2>${m?'Personeli Düzenle':'Personel Ekle'}</h2><form id="business-member-form" data-id="${e(m?.id||'')}"><label class="field">Ad soyad<input name="name" value="${e(m?.name||'')}" maxlength="80" required/></label><label class="field">Pozisyon<select name="role">${(['waiter','cashier','manager'] as const).map(r=>`<option value="${r}" ${m?.role===r?'selected':''}>${roleNames[r]}</option>`).join('')}</select></label><label class="field">Adres (isteğe bağlı)<textarea name="address" maxlength="400">${e(profile?.address||'')}</textarea></label><label class="field">Telefon (isteğe bağlı)<input name="phone" type="tel" maxlength="40" value="${e(profile?.phone||'')}"/></label><label class="field">E-posta (isteğe bağlı)<input name="email" type="email" maxlength="160" value="${e(profile?.email||'')}"/></label>
 ${profile?.photo?.startsWith('data:image/jpeg;base64,')?`<button type="button" class="staff-photo-trigger staff-card-photo" data-action="open-staff-photo" data-staff-photo-name="${e(m?.name||'Personel')}" aria-label="${e(m?.name||'Personel')}: Fotoğrafı büyüt"><img data-staff-photo alt="" src="${e(profile.photo)}"/></button><label class="checkbox"><input name="removePhoto" type="checkbox"/> Fotoğrafı kaldır</label>`:''}
 <label class="field">Fotoğraf (isteğe bağlı)<input name="photo" type="file" accept="image/*"/></label><p class="muted">Adres, telefon ve e-postayı yalnız yöneticiler görür. Fotoğraf, personel adıyla birlikte telefon ve raporlarda görünebilir.</p>
 ${m?`<label class="checkbox"><input name="remove" type="checkbox" ${m.active===false?'checked':''}/> Pasife al</label>`:''}<button class="button primary wide" type="submit">Personeli Kaydet</button></form>${m&&m.id!==view!.staff.id?btn('Personeli Sil',`business-delete-staff:${m.id}`,'button secondary wide'):''}`);return;}showModal(`<h2>${m?'Personeli Düzenle':'Personel Ekle'}</h2><p class="muted">Kullanıcı önce Supabase Authentication bölümünde oluşturulmalıdır.</p><form id="member-form"><label class="field">Kullanıcı UUID<input name="id" value="${e(m?.id||'')}" ${m?'readonly':''} required/></label><label class="field">Ad soyad<input name="name" value="${e(m?.name||'')}" maxlength="80" required/></label><label class="field">Yetki<select name="role">${Object.entries(roleNames).map(([r,l])=>`<option value="${r}" ${m?.role===r?'selected':''}>${l}</option>`).join('')}</select></label><button type="submit" class="button primary wide">Yetkiyi Kaydet</button>${m?`<label class="checkbox"><input type="checkbox" name="remove"/> Personeli pasife al (geçmiş satışları koru)</label>`:''}</form>`);}
-async function mutate(action:Action){if(busy)return false;busy=true;render();modal.querySelectorAll<HTMLButtonElement>('button[type=submit]').forEach(b=>b.disabled=true);try{view=await client.send(action);if(action.type==='set_member')avatarCache.delete(action.member.id);online=true;if(action.type==='add_order')cart={};if(action.type==='counter_sale')counterCart={};if(modal.open)modal.close();toast(action.type==='add_order'?'Sipariş kaydedildi.':action.type==='counter_sale'?'Tezgâh satışı kaydedildi.':action.type==='pay'?(billAt(selected)?'Ödeme kaydedildi.':'Hesap kapatıldı.'):'Değişiklik kaydedildi.');return true;}catch(err){toast(errorMessage(err),true);return false;}finally{busy=false;render();modal.querySelectorAll<HTMLButtonElement>('button[type=submit]').forEach(b=>b.disabled=false);}}
+async function mutate(action:Action){if(busy||syncingOffline)return false;if(business&&!online){toast('Bu işlem için internet gerekiyor.',true);return false;}busy=true;render();modal.querySelectorAll<HTMLButtonElement>('button[type=submit]').forEach(b=>b.disabled=true);try{view=await client.send(action);if(action.type==='set_member')avatarCache.delete(action.member.id);online=true;if(action.type==='add_order')cart={};if(action.type==='counter_sale')counterCart={};if(modal.open)modal.close();toast(action.type==='add_order'?'Sipariş kaydedildi.':action.type==='counter_sale'?'Tezgâh satışı kaydedildi.':action.type==='pay'?(billAt(selected)?'Ödeme kaydedildi.':'Hesap kapatıldı.'):'Değişiklik kaydedildi.');return true;}catch(err){toast(errorMessage(err),true);return false;}finally{busy=false;render();modal.querySelectorAll<HTMLButtonElement>('button[type=submit]').forEach(b=>b.disabled=false);}}
 function errorMessage(err:unknown){return err instanceof Error?err.message:'İşlem yapılamadı. Bağlantınızı kontrol edin.';}
-async function refresh(initial=false){try{const next=await client.load();online=true;lastSync=new Date().toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});const changed=JSON.stringify(next)!==JSON.stringify(view);view=next;if(selected>(view?.tableCount||12))selected=1;void refreshGuestQueue();if(initial||changed&&!(document.activeElement instanceof HTMLInputElement||document.activeElement instanceof HTMLTextAreaElement||document.activeElement instanceof HTMLSelectElement))render();}catch(err){online=false;if(initial){loginError=errorMessage(err);render();}else if(!document.querySelector('.connection.offline')){document.querySelector('.connection')?.classList.replace('connected','offline');const c=document.querySelector('.connection');if(c)c.textContent='Bağlantı yok';}}}
+let refreshing=false;
+async function refresh(initial=false){
+ if(refreshing||syncingOffline)return;refreshing=true;
+ try{
+  const wasOnline=online,next=await client.load();online=true;
+  lastSync=new Date().toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});
+  const changed=JSON.stringify(next)!==JSON.stringify(view);view=next;
+  if(selected>(view?.tableCount||12))selected=1;
+  if(business&&view&&canPay()&&!document.hidden&&Date.now()-lastPresence>7000){
+   lastPresence=Date.now();void business.reportCashierAvailable().catch(()=>{});
+  }
+  void refreshGuestQueue();
+  if(initial||!wasOnline||changed&&!(document.activeElement instanceof HTMLInputElement||document.activeElement instanceof HTMLTextAreaElement||document.activeElement instanceof HTMLSelectElement))render();
+  if(!wasOnline||initial||!offlineError)void syncOffline();
+ }catch(err){
+  const mustRender=online||initial;online=false;
+  if(initial)loginError=errorMessage(err);if(mustRender)render();
+ }finally{refreshing=false;}
+}
 let qrScanEpoch=0,qrScanFrame=0,qrStream:MediaStream|null=null;
 function stopDeviceScan(){qrScanEpoch++;cancelAnimationFrame(qrScanFrame);qrStream?.getTracks().forEach(t=>t.stop());qrStream=null;}
 modal.addEventListener('close',stopDeviceScan);
@@ -427,6 +464,7 @@ async function handle(action:string){const [kind,...parts]=action.split(':');con
   finally{busy=false;render();modal.querySelectorAll<HTMLButtonElement>('button').forEach(b=>b.disabled=false);}
  }
  else if(kind==='new-member')await memberModal();else if(kind==='member')await memberModal(id);
+ else if(kind==='offline-sync')await syncOffline();
  else if(kind==='retry'){if(busy||!view)return;busy=true;try{const kind=client.pending?.action.type;view=await client.retry();if(kind==='add_order')cart={};if(kind==='counter_sale'){counterCart={};if(modal.open)modal.close();}toast('Bekleyen işlem doğrulandı.');}catch(err){toast(errorMessage(err),true);}finally{busy=false;render();}}
 }
 document.addEventListener('click',ev=>{const target=(ev.target as HTMLElement).closest<HTMLElement>('[data-action]');if(target&&!target.hasAttribute('disabled')){ev.preventDefault();if(target.dataset.action==='open-staff-photo'){openStaffPhoto(target);return;}if(target.dataset.action==='close-staff-photo'){staffPhotoDialog.close();return;}void handle(target.dataset.action!).catch(err=>toast(errorMessage(err),true));}});
@@ -448,7 +486,21 @@ async function submit(form:HTMLFormElement){const data=new FormData(form);const 
   const method=str('method');if(method!=='cash'&&method!=='card')return;
   const expectedTotal=Number(form.dataset.total);
   if(draftTotalFor(counterCart)!==expectedTotal){modal.close();toast('Tutar değişti. Sepeti yeniden kontrol edin.',true);return;}
-  const ok=await mutate({type:'counter_sale',items:Object.entries(counterCart).map(([productId,item])=>({productId,...item})),method,expectedTotal});
+  const action={type:'counter_sale',items:Object.entries(counterCart).map(([productId,item])=>({productId,...item})),method,expectedTotal} as const;
+  if(business&&!online){
+   if(method!=='cash')return toast('Bağlantı yokken kart işlemi kaydedilemez.',true);
+   const already=business.offlineSales();
+   for(const entry of action.items){
+    const product=view?.products.find(p=>p.id===entry.productId&&p.active);
+    if(!product)throw Error('Ürün satışa açık değil.');
+    const reserved=already.flatMap(r=>r.action.items).reduce((sum,r)=>sum+(r.productId===entry.productId?r.qty:0),0);
+    if(product.stock!=null&&product.stock<reserved+entry.qty)throw Error('Son görülen stok bu satışa yetmiyor.');
+   }
+   business.recordOffline(action);counterCart={};if(modal.open)modal.close();render();
+   toast('Nakit satış bu cihaza kaydedildi. Bağlantı gelince aktarılacak.');return;
+  }
+  if(business?.offlineSales().length){toast('Önce bekleyen nakit kayıtlarını aktarın.',true);return;}
+  const ok=await mutate(action);
   if(!ok&&client.pending&&modal.open)modal.close();
   return;
  }
@@ -524,3 +576,7 @@ async function submit(form:HTMLFormElement){const data=new FormData(form);const 
 }
 client.supabase?.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_IN'&&session&&!view)setTimeout(()=>void refresh(true),0);});
 registerInstallation();render();void refresh(true);setInterval(()=>{if(!busy&&!document.hidden&&!client.isDemo)void refresh();},3000);
+
+window.addEventListener('offline',()=>{if(business&&online){online=false;render();}});
+window.addEventListener('online',()=>{if(business&&!busy)void refresh();});
+document.addEventListener('visibilitychange',()=>{if(business&&!busy&&!document.hidden)void refresh();});

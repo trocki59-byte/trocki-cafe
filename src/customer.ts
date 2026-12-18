@@ -47,8 +47,9 @@ function render(){
    return `<article class="guest-product"><div class="product-image${hasPackagingArt(p)?' packaged-drink-image':''}">${productMedia(p)}</div><div class="guest-product-content"><h3>${e(p.name)}</h3><strong>${money(p.price)}</strong><div class="guest-stepper">${qty?button('−','minus:'+p.id):''}${qty?`<span>${qty}</span>`:''}${button(available?(qty?'+':'Sepete Ekle'):'Tükendi','add:'+p.id,'button primary',!available)}</div></div></article>`;
   }).join('')||'<p>Bu aramada ürün bulunamadı.</p>'}</div></section>
   <section id="guest-basket" class="guest-panel"><h2>Sepetim</h2>${rows.map(({p,qty})=>`<div class="guest-cart-line"><span>${qty} × ${e(p.name)}</span><strong>${money(qty*p.price)}</strong></div>`).join('')||'<p>Henüz ürün seçmedin.</p>'}
-  ${rows.length?`<div class="guest-cart-line"><strong>Toplam</strong><strong>${money(total)}</strong></div><p class="muted">Sipariş kasaya iletilir. Bu ekrandan ödeme alınmaz.</p>${button('Siparişi Gönder','submit','button primary wide')}`:''}</section>
+  ${rows.length?`<div class="guest-cart-line"><strong>Toplam</strong><strong>${money(total)}</strong></div><p class="muted">Sipariş kasaya iletilir. Bu ekrandan ödeme alınmaz.</p>${button('Siparişi Gönder','submit','button primary wide',menu.acceptingOrders===false)}`:''}</section>
   ${units?button(`Sepetim · ${units} adet · ${money(total)}`,'basket','button primary guest-bottom'):''}`;
+  if(menu.acceptingOrders===false&&!current)main='<p role="status" class="guest-error">Kasa şu an bağlantıda değil. Menüyü inceleyebilirsin; sipariş için lütfen görevliye danış.</p>'+main;
   if(error)main=`<p class="guest-error" role="alert">${e(error)}</p>`+main;
  }
  root.innerHTML=welcome+`<main class="guest-shell guest-main">${main}</main>`;
@@ -69,7 +70,7 @@ async function checkStatus(){
  }catch{/* Keep waiting; an intermittent connection is not a rejection. */}
 }
 async function submit(){
- if(sending||!menu||current?.status)return;
+ if(sending||!menu||current?.status||(!current&&menu.acceptingOrders===false))return;
  if(!current){
   const {rows,total}=totals();if(!rows.length)return;
   current={id:crypto.randomUUID(),total,items:rows.map(({p,qty})=>({productId:p.id,qty}))};
@@ -82,6 +83,7 @@ async function submit(){
   cart.clear();remember();
  }catch(err){
   error=msg(err);
+  if((err as {code?:string})?.code==='55000'){current=null;remember();menu.acceptingOrders=false;}
   if((err as {code?:string})?.code==='22023'){current=null;remember();if(error.includes('Fiyat'))await loadMenu();}
  }finally{sending=false;render();}
 }

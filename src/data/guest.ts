@@ -1,7 +1,7 @@
 import {deployedConnection} from './deployment.ts';
 export type GuestItem={productId:string;qty:number;note?:string};
 export type GuestProduct={id:string;name:string;category:string;price:number;icon:string;available:boolean};
-export type GuestMenu={name:string;table:number;products:GuestProduct[]};
+export type GuestMenu={name:string;table:number;products:GuestProduct[];acceptingOrders?:boolean};
 export type GuestOrderStatus='waiting'|'accepted'|'rejected'|'expired';
 export type GuestOrder={id:string;table:number;items:{name:string;qty:number;note:string}[];total:number;createdAt:string};
 export async function guestRequest<T>(method:string,body:Record<string,unknown>):Promise<T>{

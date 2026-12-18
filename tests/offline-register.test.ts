@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+test('QR pauses for only the disconnected company; offline cash preserves timestamp and posts exactly once', async()=>{
+ const db=new PGlite();
+ const q=async(sql:string,args:unknown[]=[])=> (await db.query<{v:any}>(sql,args)).rows[0]?.v;
+ const migration=async(n:string)=>db.exec(await readFile(new URL('../backend/migrations/20261218_'+n+'.sql',import.meta.url),'utf8'));
+ try{
+  await db.exec("create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql stable as $$select null::uuid$$;");
+  await db.exec(await readFile(new URL('../backend/setup.sql',import.meta.url),'utf8'));
+  for(const n of ['company_preview','staff_report_detail','business_staff_profiles','business_staff_delete','guest_orders','counter_sale','offline_register'])await migration(n);
+  for(const c of ['a','b'])await q("insert into private.cafe2_licenses values(private.cafe2_hash($1),now()+interval '1 hour',null)",[c.repeat(64)]);
+  await db.exec('set role anon');
+  const setup=(c:string,name:string)=>q("select public.cafe2_setup($1,$2::jsonb,'Test Yönetici','[{\"name\":\"Test Kasiyer\",\"role\":\"cashier\"},{\"name\":\"Test Garson\",\"role\":\"waiter\"}]') v",[c.repeat(64),JSON.stringify({name,address:'Gizli adres'})]);
+  const A=await setup('a','Kafe A'),B=await setup('b','Kafe B');
+  const snap=(t:string)=>q('select public.cafe2_snapshot($1) v',[t]);
+  const user=async(role:string)=>q('select public.cafe2_join(public.cafe2_invite($1,$2)) v',[A,(await snap(A)).members.find((p:any)=>p.role===role).id]);
+  const cashier=await user('cashier'), waiter=await user('waiter');
+  const act=(token:string,a:unknown)=>q('select public.cafe2_action($1,$2::jsonb,$3) v',[token,JSON.stringify(a),crypto.randomUUID()]);
+  await act(A,{type:'save_product',product:{id:'cay',name:'Çay',price:4000,category:'Çaylar',active:true,icon:'tea'}});
+  await act(A,{type:'set_stock',productId:'cay',quantity:3,expected:null});
+  const qr=(t:string,n:number,rotate=false)=>q('select public.cafe2_guest_qr($1,$2,$3) v',[t,n,rotate]);
+
+  const kA=await qr(A,3),kB=await qr(B,3);
+  const presence=(t:string)=>q('select public.cafe2_register_presence($1) v',[t]);
+  const menu=(key:string)=>q('select public.cafe2_guest_menu($1) v',[key]);
+  const id=crypto.randomUUID();
+  const submit=(key:string)=>q('select public.cafe2_guest_submit($1,$2,$3::jsonb,4000) v',[key,id,JSON.stringify([{productId:'cay',qty:1}])]);
+  assert.equal(await presence(cashier),true);
+  await assert.rejects(()=>presence(waiter),/Kasa/);
+  assert.equal((await menu(kA)).acceptingOrders,true);
+  assert.equal(await submit(kA),'waiting');
+  await db.exec("reset role;update private.cafe2_register_seen set seen_at=clock_timestamp()-interval '30 seconds';set role anon;");
+  assert.equal((await menu(kA)).acceptingOrders,false);
+  assert.equal((await menu(kB)).acceptingOrders,true);
+  assert.equal(await submit(kA),'waiting');
+  await assert.rejects(()=>q('select public.cafe2_guest_submit($1,$2,$3::jsonb,4000) v',[kA,crypto.randomUUID(),JSON.stringify([{productId:'cay',qty:1}])]),/bağlantıda değil/);
+  await assert.rejects(()=>q('select private.cafe2_guest_submit($1,$2,$3::jsonb,4000) v',[kA,crypto.randomUUID(),JSON.stringify([{productId:'cay',qty:1}])]),/permission denied/);
+  await presence(cashier);assert.equal((await menu(kA)).acceptingOrders,true);
+  const saleId=crypto.randomUUID(), at=new Date(Date.now()-3600000).toISOString();
+  const sale={type:'counter_sale',items:[{productId:'cay',qty:1,note:''}],method:'cash',expectedTotal:4000};
+  const sync=(t:string,a=sale,stamp=at)=>q('select public.cafe2_offline_cash_sale($1,$2::jsonb,$3,$4::timestamptz) v',[t,JSON.stringify(a),saleId,stamp]);
+  await assert.rejects(()=>sync(waiter),/Kasa/);
+  await assert.rejects(()=>sync(cashier,{...sale,method:'card'}),/nakit/);
+  await assert.rejects(()=>sync(cashier,{...sale,expectedTotal:3900}),/Tutar/);
+  await sync(cashier);await sync(cashier);
+  await assert.rejects(()=>sync(cashier,sale,new Date(Date.now()-7200000).toISOString()),/kimliği/);
+  const snapA=await snap(A);
+  assert.equal(snapA.bills.length,1);
+  assert.equal(snapA.products[0].stock,2);
+  assert.equal(snapA.bills[0].payments[0].method,'cash');
+  assert.equal(snapA.bills[0].payments[0].at,at);
+  assert.equal(snapA.bills[0].closedAt,at);
+  assert.equal((await snap(B)).bills.length,0);
+ }finally{await db.close();}
+});
