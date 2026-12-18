@@ -6,7 +6,7 @@ export interface StaffProfile { address:string; phone:string; email:string; phot
 export interface Product { id:string; name:string; category:string; price:number; active:boolean; icon:string; stock?:number|null }
 export interface Item { id:string; productId:string; name:string; price:number; qty:number; note:string; createdBy:string; createdByName?:string }
 export interface Payment { id:string; amount:number; method:'cash'|'card'; at:string; createdBy:string; createdByName?:string }
-export interface Bill { id:string; table:number|null; items:Item[]; payments:Payment[]; openedAt:string; closedAt:string|null }
+export interface Bill { id:string; table:number|null; channel?:'pickup'; items:Item[]; payments:Payment[]; openedAt:string; closedAt:string|null }
 export interface State { companyName?:string; tableCount:number; products:Product[]; bills:Bill[]; requests:Record<string,string> }
 export interface View extends Omit<State,'requests'> { staff:Staff; members:Staff[]; staffNames?:Record<string,string>; companyLogoVersion?:string }
 export type Action =

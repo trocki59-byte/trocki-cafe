@@ -62,3 +62,25 @@ test('manager can open the selected table QR; cashier can approve its order',asy
  await expect(page.locator('#toast')).toContainText('QR siparişi adisyona eklendi.');
  await expect(page.locator('[data-guest-pending]')).toBeHidden();
 });
+
+test('cashier sees pickup by name and moves it separately through ready and physical collection',async({page})=>{
+ let state='waiting'; const id='11111111-1111-4111-8111-111111111112';
+ await page.addInitScript(()=>localStorage.setItem('trocki-cafe-company-device-v1','test-staff'));
+ await page.route('**/rest/v1/rpc/cafe2_snapshot',r=>r.fulfill({json:{companyName:'Mola Cafe',staff:manager,bills:[],tableCount:12,products:[product],members:[manager],staffNames:{}}}));
+ await page.route('**/rest/v1/rpc/cafe2_pickup_queue',r=>r.fulfill({json:state==='delivered'?[]:[{id,code:'11111111',name:'Ada Deniz',status:state,total:4000,createdAt:new Date().toISOString(),items:[{name:product.name,qty:1,price:4000}]}]}));
+ const steps:string[]=[];
+ await page.route('**/rest/v1/rpc/cafe2_pickup_step',r=>{
+  const args=r.request().postDataJSON();expect(args.p_id).toBe(id);
+  steps.push(args.p_step);
+  state=({prepare:'preparing',ready:'ready',cash:'delivered'} as Record<string,string>)[args.p_step];return r.fulfill({json:state});
+ });
+ page.on('dialog',d=>d.accept());
+ await page.goto(start);
+ await page.getByRole('button',{name:/Gel-Al Siparişleri/}).click();
+ await expect(page.getByRole('heading',{name:'Ada Deniz'})).toBeVisible();
+ await page.getByRole('button',{name:'Hazırlamaya Al'}).click();
+ await page.getByRole('button',{name:'Hazır',exact:true}).click();
+ await page.getByRole('button',{name:'Nakit Alındı ve Teslim Et'}).click();
+ await expect(page.getByText('Bekleyen gel-al siparişi yok.')).toBeVisible();
+ expect(steps).toEqual(['prepare','ready','cash']);
+});

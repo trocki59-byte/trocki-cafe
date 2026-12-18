@@ -1,3 +1,4 @@
+import type {PickupOrder,PickupStep,PickupStatus} from './pickup.ts';
 import {OfflineOutbox,type CashSale} from './offline-outbox.ts';
 import type {GuestOrder,GuestOrderStatus} from './guest.ts';
 import {CafeClient,type Pending} from './client.ts';
@@ -104,6 +105,9 @@ export class BusinessClient extends CafeClient {
  }
  memberCampaign(update?:{percent:number;productId:string;threshold:number;rewardProductId?:string|null}){return this.request<{percent:number;productId:string;threshold:number;rewardProductId?:string|null}>('cafe2_member_campaign',{p_token:this.token,...(update?{p_percent:update.percent,p_product:update.productId,p_threshold:update.threshold,p_reward_product:update.rewardProductId??null}:{})});}
  deleteStaff(id:string){return this.request<View>('cafe2_delete_staff',{p_token:this.token,p_member:id});}
+ pickupSettings(enabled?:boolean){return this.request<{enabled:boolean;key:string|null}>('cafe2_pickup_settings',{p_token:this.token,...(typeof enabled==='boolean'?{p_enabled:enabled}:{})});}
+ pickupQueue(){return this.request<PickupOrder[]>('cafe2_pickup_queue',{p_token:this.token});}
+ pickupStep(id:string,step:PickupStep){return this.request<PickupStatus>('cafe2_pickup_step',{p_token:this.token,p_id:id,p_step:step});}
  guestTableCode(table:number,rotate=false){return this.request<string>('cafe2_guest_qr',{p_token:this.token,p_table:table,p_rotate:rotate});}
  readGuestQueue(){return this.request<GuestOrder[]>('cafe2_guest_queue',{p_token:this.token});}
  decideGuestOrder(id:string,accept:boolean){return this.request<GuestOrderStatus>('cafe2_guest_decide',{p_token:this.token,p_id:id,p_accept:accept});}

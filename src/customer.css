@@ -25,3 +25,5 @@ main.guest-main{width:min(100%,1080px);padding:20px clamp(16px,4vw,34px) 104px}
 .guest-history{padding-left:1.25rem;display:grid;gap:.65rem}
 .guest-scan-video{width:100%;max-height:55vh;background:#101614;border-radius:12px}
 .guest-campaign{margin-top:1rem;padding:.9rem 1rem;border:1px solid #c9974d;border-radius:12px}.guest-campaign p{margin:.55rem 0}.guest-campaign .button{margin-top:.35rem}
+
+.pickup-payment{display:grid;gap:.45rem;margin:1rem 0;padding:.65rem .85rem;border:1px solid var(--line,#d9e0d9);border-radius:.7rem}.pickup-payment legend{font-weight:650;padding:0 .25rem}.pickup-payment label{display:flex;gap:.45rem;align-items:center}.pickup-payment input{inline-size:auto}
