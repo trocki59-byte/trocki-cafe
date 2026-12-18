@@ -84,3 +84,35 @@ test('cashier sees pickup by name and moves it separately through ready and phys
  await expect(page.getByText('Bekleyen gel-al siparişi yok.')).toBeVisible();
  expect(steps).toEqual(['prepare','ready','cash']);
 });
+
+test('manager can print a cafe-specific pickup installation QR and its phone link opens the guide',async({page})=>{
+ const code='e'.repeat(64);
+ await page.addInitScript(()=>localStorage.setItem('trocki-cafe-company-device-v1','test-staff'));
+ await page.route('**/rest/v1/rpc/cafe2_snapshot',r=>r.fulfill({json:{companyName:'Mola Cafe',staff:manager,bills:[],tableCount:12,products:[product],members:[manager],staffNames:{}}}));
+ await page.route('**/rest/v1/rpc/cafe2_pickup_settings',r=>r.fulfill({json:{enabled:true,key:code}}));
+ await page.route('**/rest/v1/rpc/cafe2_pickup_menu',r=>r.fulfill({json:{name:'Mola Cafe',products:[{...product,available:true}],acceptingOrders:true}}));
+ await page.goto(start);
+ await page.getByRole('button',{name:'Ayarlar',exact:true}).click();
+ await page.getByRole('button',{name:'Gel-Al Ayarları',exact:true}).click();
+ const qr=page.getByRole('img',{name:'Mola Cafe Gel-Al kurulum QR kodu'});
+ await expect(qr).toBeVisible();
+ const url=start+'musteri/?kur=1#gelal='+code;
+ await expect(page.getByRole('link',{name:'Kurulum Sayfasını Aç'})).toHaveAttribute('href',url);
+ await expect(page.getByRole('button',{name:'Kurulum QR Kodunu Yazdır'})).toBeVisible();
+ const pixels=await qr.evaluate(async(el:HTMLImageElement)=>{
+  await el.decode();
+  const c=document.createElement('canvas');c.width=el.naturalWidth;c.height=el.naturalHeight;
+  const ctx=c.getContext('2d')!;ctx.drawImage(el,0,0);
+  return {data:Array.from(ctx.getImageData(0,0,c.width,c.height).data),width:c.width,height:c.height};
+ });
+ const mod=await import('jsqr');
+ const decode=(typeof mod.default==='function'?mod.default:(mod.default as unknown as {default:typeof mod.default}).default);
+ expect(decode(Uint8ClampedArray.from(pixels.data),pixels.width,pixels.height)?.data).toBe(url);
+ await page.setViewportSize({width:390,height:844});
+ await page.goto(url);
+ await expect(page.getByText('Paylaş → Ana Ekrana Ekle → Ekle')).toBeVisible();
+ await expect(page.getByRole('button',{name:'Yüklemeyi Başlat'})).toBeVisible();
+ await page.getByRole('button',{name:'Kapat',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Mola Cafe',exact:true})).toBeVisible();
+ await expect(page.getByText('Gel-al · Siparişin adına hazırlanır.')).toBeVisible();
+});

@@ -25,7 +25,10 @@ function guestDialog(title:string,content:string){
  dialog.showModal();
 }
 function installGuide(){
- guestDialog('Telefonuna ekle','<p><strong>iPhone:</strong> Safari’de <strong>Paylaş → Ana Ekrana Ekle → Ekle</strong>.</p><p><strong>Android:</strong> Chrome menüsünden <strong>Uygulamayı yükle</strong> veya <strong>Ana ekrana ekle</strong>.</p><p class="muted">Gel-al için uygulamayı açınca kafenin adını ara. Masa servisi istersen masanın QR kodunu okut.</p>');
+ guestDialog('Telefonuna ekle',`<p><strong>iPhone:</strong> Safari’de <strong>Paylaş → Ana Ekrana Ekle → Ekle</strong>.</p>
+ <p><strong>Android:</strong> Aşağıdaki düğmeye bas. Kurulum penceresi açılmazsa Chrome menüsünden <strong>Uygulamayı yükle</strong> veya <strong>Ana ekrana ekle</strong>.</p>
+ <button type="button" data-guest-dialog="install-now" class="button primary wide">Yüklemeyi Başlat</button><p class="muted" data-install-state role="status"></p>
+ <p class="muted">${isPickup?'Kafenin Gel-Al menüsü hazır. İlk açılışta kafe görünmezse bir kez adıyla bul.':'Gel-al için uygulamayı açınca kafenin adını ara. Masa servisi istersen masanın QR kodunu okut.'} Kurmadan da devam edebilirsin.</p>`);
 }
 function showProfile(){
  const d=profile?.details;
@@ -53,6 +56,14 @@ dialog.addEventListener('submit',event=>{
 dialog.addEventListener('click',event=>{
  const action=(event.target as Element).closest<HTMLButtonElement>('[data-guest-dialog]')?.dataset.guestDialog;
  if(action==='close')dialog.close();
+ if(action==='install-now')void (async()=>{
+  const state=dialog.querySelector<HTMLElement>('[data-install-state]');
+  try{
+   const outcome=await requestInstallation();
+   if(outcome==='accepted'||outcome==='installed')dialog.close();
+   else if(state&&outcome==='instructions')state.textContent='Yukarıdaki iPhone veya Android adımlarını kullan.';
+  }catch{if(state)state.textContent='Kurulum penceresi açılamadı. Tarayıcı menüsünü kullan.';}
+ })();
  if(action==='delete')guestDialog('Yerel profil silinsin mi?','<p>Bu cihazdaki profil ve geçmiş silinir. Kasaya iletilmiş siparişler silinmez.</p><button type="button" class="button secondary" data-guest-dialog="confirm-delete">Sil</button><p class="form-error" role="alert"></p>');
  if(action==='confirm-delete'){try{if(isPickup&&pickupDraft&&activePickup(pickupDraft))throw Error('Açık sipariş tamamlanmadan profil silinemez.');saveProfile(null);pickupDraft=null;campaign=null;dialog.close();render();}catch{const n=dialog.querySelector('[role=alert]');if(n)n.textContent='Profil silinemedi. Açık siparişi veya tarayıcı ayarlarını kontrol et.';}}
 });

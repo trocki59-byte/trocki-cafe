@@ -1,4 +1,4 @@
-import {pickupShopUrl,type PickupOrder,type PickupStep} from './data/pickup.ts';
+import {pickupShopUrl,validPickupKey,type PickupOrder,type PickupStep} from './data/pickup.ts';
 import {guestMenuUrl,type GuestOrder} from './data/guest.ts';
 import {categoryMatches,packageTabs,hasPackagingArt,productMedia} from './ui/product-media.ts';
 import {detailedStaffReport} from './domain/staff-reports.ts';
@@ -165,12 +165,28 @@ async function pickupSettings(enabled?:boolean){
  if(!business||view?.staff.role!=='manager')return;
  const id=view.staff.id;
  const cfg=await business.pickupSettings(enabled);
- if(view?.staff.id!==id)return;
- const link=cfg.key?pickupShopUrl(new URL(import.meta.env.BASE_URL,document.baseURI).href,cfg.key):'';
+ if(view?.staff.id!==id||view.staff.role!=='manager')return;
+ const base=new URL(import.meta.env.BASE_URL,document.baseURI).href;
+ const code=cfg.enabled&&cfg.key&&validPickupKey(cfg.key)?cfg.key:null;
+ const link=code?pickupShopUrl(base,code):'';
+ const install=code?pickupShopUrl(base,code,true):'';
+ let image='';
+ if(install){
+  try{
+   const {default:qrcode}=await import('qrcode-generator');
+   const qr=qrcode(0,'M');qr.addData(install);qr.make();image=qr.createDataURL(7,28);
+  }catch{/* The install link still works if QR rendering is unavailable. */}
+ }
+ if(view?.staff.id!==id||view.staff.role!=='manager')return;
+ const cafe=e(view.companyName||'Troçki Kafe');
  if(modal.open)modal.close();
  showModal(`<h2>Gel-Al Ayarları</h2>
  <p>${cfg.enabled?'Gel-al açık. Müşteriler kafenin adını uygulamada arayabilir.':'Gel-al kapalı. Kafe müşteri aramasında listelenmez.'}</p>
  <p class="muted">Müşteri siparişini adına alır. Şu anda ödeme teslimde. Telefonda kart seçeneği ancak sanal POS bağlanınca kullanılabilir.</p>
+ ${image?`<section class="guest-qr-print pickup-install-qr"><h3>${cafe} · Gel-Al Kurulum QR’ı</h3>
+ <img src="${image}" alt="${cafe} Gel-Al kurulum QR kodu" />
+ <p>Telefon kamerasıyla okut. Açılan sayfadan uygulamayı ana ekranına ekle.</p></section>`:''}
+ ${install?`<div class="button-row pickup-install-actions"><a class="button secondary" href="${e(install)}" target="_blank" rel="noopener noreferrer">Kurulum Sayfasını Aç</a>${image?btn('Kurulum QR Kodunu Yazdır','guest-print','button secondary')+`<a class="button secondary" href="${image}" download="gel-al-kurulum-qr.gif">QR’ı İndir</a>`:''}</div>`:''}
  ${link?`<label class="field">Müşteri bağlantısı<input id="pickup-share-link" type="url" value="${e(link)}" readonly></label>
  <div class="button-row">${btn('Bağlantıyı Kopyala','pickup-copy','button secondary')}<a class="button secondary" href="${e(link)}" target="_blank" rel="noopener noreferrer">Müşteri Menüsünü Aç</a></div>`:''}
  ${btn(cfg.enabled?'Gel-Alı Kapat':'Gel-Alı Aç',cfg.enabled?'pickup-off':'pickup-on','button primary')}`);
