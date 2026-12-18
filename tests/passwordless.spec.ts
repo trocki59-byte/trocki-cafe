@@ -28,3 +28,5 @@ test('eski şifre bağlantısı da yalnızca e-posta girişini gösterir',async(
  await expect(page.getByRole('button',{name:'Giriş Bağlantısı Gönder'})).toBeVisible();
  await expect(page.getByRole('heading',{name:'Yeni şifre belirle'})).toHaveCount(0);
 });
+
+test('cihaz giriş bağlantısı tıklama olmadan kullanılmaz ve URL temizlenir',async({page})=>{let calls=0;await page.route('https://stpusxgkmfdgczjmzxgw.supabase.co/functions/v1/cafe-device-login',route=>{calls++;return route.fulfill({status:403,json:{error:'Expired or used link'}});});await page.goto('/#device_login=11111111-1111-1111-1111-11111111111122222222-2222-2222-2222-222222222222');await expect(page.getByRole('heading',{name:'Güvenli cihaz girişi'})).toBeVisible();expect(new URL(page.url()).hash).toBe('');expect(calls).toBe(0);await page.getByRole('button',{name:'Troçki Cafe’ye Gir'}).click();await expect(page.getByRole('alert')).toContainText('Cihaz bağlantısı');expect(calls).toBe(1);});
