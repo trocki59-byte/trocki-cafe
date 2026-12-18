@@ -21,3 +21,31 @@ self.addEventListener('fetch', event => {
     event.respondWith(caches.match(request).then(response => response || fetch(request)));
   }
 });
+
+// Privacy-safe background reminders, separate from installation asset caching.
+const pickupPushKey = /^[a-f0-9]{64}$/;
+const pickupPushTag = /^[a-f0-9-]{36}$/;
+self.addEventListener('push', event => {
+  let payload;
+  try { payload = event.data?.json(); } catch { return; }
+  if (payload?.kind !== 'pickup-ready' || !pickupPushKey.test(payload.shop) || !pickupPushTag.test(payload.tag)) return;
+  event.waitUntil(self.registration.showNotification('Siparişiniz hazır', {
+    body: 'Siparişinizi teslim alabilirsiniz.',
+    tag: 'pickup-ready-' + payload.tag,
+    icon: new URL('icons/icon-192.png', scope).href,
+    data: {shop: payload.shop}
+  }));
+});
+self.addEventListener('notificationclick', event => {
+  const {tag, data} = event.notification;
+  if (!tag?.startsWith('pickup-ready-') || !pickupPushKey.test(data?.shop || '')) return;
+  event.notification.close();
+  event.waitUntil((async () => {
+    const url = new URL('isletme/musteri/', scope);
+    url.hash = 'gelal=' + data.shop;
+    const windows = await self.clients.matchAll({type:'window', includeUncontrolled:true});
+    const open = windows.find(client => client.url === url.href);
+    if (open) return open.focus();
+    return self.clients.openWindow(url.href);
+  })());
+});

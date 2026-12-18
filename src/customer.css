@@ -29,3 +29,5 @@ main.guest-main{width:min(100%,1080px);padding:20px clamp(16px,4vw,34px) 104px}
 .pickup-payment{display:grid;gap:.45rem;margin:1rem 0;padding:.65rem .85rem;border:1px solid var(--line,#d9e0d9);border-radius:.7rem}.pickup-payment legend{font-weight:650;padding:0 .25rem}.pickup-payment label{display:flex;gap:.45rem;align-items:center}.pickup-payment input{inline-size:auto}
 
 .pickup-activity{margin-bottom:1rem}.pickup-receipts{display:grid;gap:.65rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}.pickup-receipts article{border:1px solid var(--line);border-radius:.7rem;padding:.65rem .85rem}.pickup-receipts h3{margin:0 0 .2rem}.pickup-receipts small{display:block;margin:.15rem 0 0}
+
+.pickup-notifications{margin-bottom:.75rem}.pickup-notifications small,.pickup-notifications p{display:block;margin:.3rem 0 0}

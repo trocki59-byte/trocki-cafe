@@ -2,6 +2,7 @@ import {cleanGuestProfile,rememberGuestOrder,type GuestProfile,type GuestHistory
 import {isInstalled,registerInstallation,requestInstallation} from './pwa/install.ts';
 import {guestAppUrl} from './pwa/guest-qr.ts';
 import {guestRequest,type GuestMenu,type GuestProduct,type GuestItem,type GuestOrderStatus} from './data/guest.ts';
+import {disablePickupPush,enablePickupPush,pushState,syncPickupPush} from './pwa/pickup-push.ts';
 import {pickupShopUrl,validPickupKey,type PickupReceipt,type PickupShop,type PickupStatus} from './data/pickup.ts';
 import {money,type Product} from './domain/bill.ts';
 import {categoryMatches,packageTabs,hasPackagingArt,productMedia} from './ui/product-media.ts';
@@ -122,6 +123,42 @@ function pickupActivityContent(){
   return `<article><h3>${title}</h3><p>Sipariş kodu: <strong>${e(receipt.code)}</strong> · ${money(receipt.total)}${payment}</p><small class="muted">${body}</small></article>`;
  }).join('')}</div></section>`;
 }
+let pushWorking=false,pushMessage='',pushRetry=false;
+function pushCard(){
+ if(!isPickup)return '';
+ const state=pushState();
+ const status=pushMessage?`<p class="muted" role="status">${e(pushMessage)}</p>`:'';
+ if(state==='unsupported')return '';
+ return `<div class="pickup-notifications"><div class="button-row">${button(state==='on'?'Bildirimleri Kapat':'Hazır Bildirimini Aç',state==='on'?'push-off':'push-on','button secondary',pushWorking)}
+ ${state==='on'&&pushRetry?button('Bildirim Bağlantısını Yenile','push-retry','button secondary',pushWorking):''}</div>
+ ${state==='install'?'<small class="muted">iPhone’da bildirim için uygulamayı ana ekrana ekle ve simgesinden aç.</small>':''}${status}</div>`;
+}
+async function updatePushOrders(){
+ const orders=pickupOrdersForProfile().filter(d=>d.receipt&&activePickup(d)).sort((a,b)=>b.date-a.date);
+ await syncPickupPush(pickupKey,orders.map(o=>o.id));
+}
+function paintPushCard(){
+ const el=root.querySelector<HTMLElement>('[data-pickup-notifications]');
+ if(el)el.innerHTML=pushCard();
+}
+function syncPushInBackground(){
+ if(!isPickup||pushState()!=='on')return;
+ void updatePushOrders().then(()=>{if(pushRetry){pushRetry=false;pushMessage='Hazır bildirimi bu telefonda açık.';paintPushCard();}}).catch(()=>{
+  pushRetry=true;pushMessage='Bildirim bağlantısı kurulamadı. Sipariş durumunu yine burada görebilirsin.';paintPushCard();
+ });
+}
+async function setPickupPush(action:string){
+ if(pushWorking)return;
+ pushWorking=true;pushMessage='';paintPushCard();
+ try{
+  if(action==='push-off'){await disablePickupPush();pushRetry=false;pushMessage='Hazır bildirimi kapatıldı.';}
+  else{
+   await enablePickupPush();await updatePushOrders();
+   pushRetry=false;pushMessage='Hazır bildirimi bu telefonda açık.';
+  }
+ }catch(err){pushRetry=pushState()==='on';pushMessage=msg(err);}
+ finally{pushWorking=false;paintPushCard();}
+}
 function paintPickupActivity(){
  const el=root.querySelector<HTMLElement>('[data-pickup-activity]');
  if(el)el.innerHTML=pickupActivityContent();
@@ -148,7 +185,7 @@ async function pickupStatus(){
     finishPickup(d,receipt);
    }catch{/* A lost connection does not close or cancel the order. */}
   }));
-  if(restored){render();window.scrollTo(0,0);}
+  if(restored){render();window.scrollTo(0,0);syncPushInBackground();}
   else if(changed)paintPickupActivity();
   if(delivered||restored)void loadCampaign();
  }finally{pickupPolling=false;}
@@ -280,7 +317,7 @@ function render(){
   }
  }
  const tracking=isPickup?`<div data-pickup-activity aria-live="polite">${pickupActivityContent()}</div>`:'';
- root.innerHTML=welcome+`<main class="guest-shell guest-main">${tools}${tracking}${main}</main>`;
+ root.innerHTML=welcome+`<main class="guest-shell guest-main">${tools}${isPickup?`<div data-pickup-notifications>${pushCard()}</div>`:''}${tracking}${main}</main>`;
 }
 async function loadMenu(){
  if(!isKey&&!isPickup){loading=!!savedCafe?.browseKey;render();await loadSavedCafe();return;}
@@ -320,7 +357,7 @@ async function submitPickup(withDiscount=false){
  try{
   const receipt=await guestRequest<PickupReceipt>('cafe2_pickup_submit',{p_key:pickupKey,p_id:d.id,p_items:d.items,p_total:d.total,
     p_first:details.first,p_last:details.last,p_phone:details.phone,...(d.proof?{p_proof:d.proof,p_net:d.net}:{})});
-  finishPickup(d,receipt);window.scrollTo(0,0);
+  finishPickup(d,receipt);window.scrollTo(0,0);syncPushInBackground();
  }catch(err){
   error=msg(err);
   if(['22023','55000'].includes((err as {code?:string})?.code||'')){
@@ -373,6 +410,7 @@ root.addEventListener('click',ev=>{
    }
   }).catch(installGuide);
  }else if(action==='profile')showProfile();
+ else if(action==='push-on'||action==='push-off'||action==='push-retry')void setPickupPush(action);
  else if(action==='scan'){
   guestDialog('Masa QR Kodunu Okut','<video autoplay muted playsinline class="guest-scan-video"></video><p role="status">Kamera açılıyor…</p>');
   void import('./pwa/guest-scan.ts').then(m=>{if(dialog.open&&dialog.querySelector('video'))return m.scanTable(dialog,base);});
@@ -404,5 +442,5 @@ window.addEventListener('appinstalled',render);
 window.addEventListener('hashchange',()=>location.reload());
 if(!isKey&&!isInstalled()&&new URLSearchParams(location.search).get('kur')==='1')installGuide();
 void loadMenu();
-if(isPickup)void pickupStatus();
+if(isPickup){void pickupStatus();syncPushInBackground();}
 setInterval(()=>void (isPickup?pickupStatus():checkStatus()),4500);

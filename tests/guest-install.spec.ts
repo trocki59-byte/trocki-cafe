@@ -258,3 +258,35 @@ test('an accepted pickup with a dropped response is recovered without sending it
  await expect(page.getByText('Henüz ürün seçmedin.')).toBeVisible();
  expect(sent).toBe(1);
 });
+
+test('ready push only opts in by button and associates the current pickup receipt',async({page})=>{
+ const shop='d'.repeat(64), id='e8dcb323-b704-42a7-92b8-1e50c89c45e3';
+ await page.addInitScript(({shop,id})=>{
+  const state={permission:'default',sub:null as any, clicks:0};
+  Object.defineProperty(window,'Notification',{value:{get permission(){return state.permission;},requestPermission:async()=>{state.clicks++;state.permission='granted';return state.permission;}}});
+  Object.defineProperty(window,'PushManager',{value:function(){}});
+  Object.defineProperty(navigator.serviceWorker,'ready',{get:()=>Promise.resolve({pushManager:{
+   getSubscription:async()=>state.sub,subscribe:async()=>state.sub={toJSON:()=>({endpoint:'https://fcm.googleapis.com/fcm/send/test',keys:{p256dh:'B'.repeat(87),auth:'A'.repeat(22)}}),unsubscribe:async()=>{state.sub=null;return true;}}
+  }})});
+  localStorage.setItem('trocki-cafe-guest-profile-v1',JSON.stringify({id:'profile',details:{first:'Ada',last:'Deniz',phone:'05321112233'},history:[]}));
+  localStorage.setItem('trocki-cafe-pickup-orders-v1',JSON.stringify([{shop,id,profileId:'profile',receipt:{status:'waiting',total:4000,code:'DENE-QR'},date:Date.now(),items:[{productId:'cay',qty:1}],total:4000}]));
+ },{shop,id});
+ await page.route('**/rest/v1/rpc/cafe2_pickup_menu',r=>r.fulfill({json:{name:'Deneme Kafe',products:[item],acceptingOrders:true}}));
+ await page.route('**/rest/v1/rpc/cafe2_pickup_status',r=>r.fulfill({json:{status:'waiting',total:4000,code:'DENE-QR'}}));
+ const actions:string[]=[];
+ await page.route('**/functions/v1/cafe-pickup-push',r=>{
+  const body=r.request().postDataJSON();actions.push(body.action);
+  if(body.action==='subscribe')expect(body).toMatchObject({shop,orderIds:[id]});
+  if(body.action==='config')return r.fulfill({json:{publicKey:'B'.repeat(87)}});
+  return r.fulfill({json:{ok:true}});
+ });
+ await page.goto(clean+'#gelal='+shop);
+ await expect(page.getByText('DENE-QR',{exact:true})).toBeVisible();
+ expect(actions).toEqual([]);
+ await page.getByRole('button',{name:'Hazır Bildirimini Aç'}).click();
+ await expect(page.getByText('Hazır bildirimi bu telefonda açık.')).toBeVisible();
+ expect(actions).toEqual(['config','subscribe']);
+ await page.getByRole('button',{name:'Bildirimleri Kapat'}).click();
+ await expect(page.getByText('Hazır bildirimi kapatıldı.')).toBeVisible();
+ await expect.poll(()=>actions).toEqual(['config','subscribe','unsubscribe']);
+});
