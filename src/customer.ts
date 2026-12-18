@@ -92,7 +92,7 @@ function pickupOrdersForProfile(){
 // Only an unconfirmed submission can interrupt the menu. Receipts are tracked separately.
 let pickupDraft=pickupOrdersForProfile().find(d=>!d.receipt&&!d.archived)||null;
 function storePickup(d:PickupDraft){
- pickupDrafts=[d,...pickupDrafts.filter(x=>x.id!==d.id)].slice(0,50);
+ pickupDrafts=[d,...pickupDrafts.filter(x=>x.id!==d.id)];
  try{localStorage.setItem(pickupDraftKey,JSON.stringify(pickupDrafts));}catch{/* Keep current session working. */}
 }
 function pickupChooser(){
@@ -112,14 +112,26 @@ const pickupLabels:Record<PickupStatus,[string,string]>={
 function pendingPickupResult(){
  return `<section class="guest-panel" role="status"><h2>Sipariş kontrol ediliyor</h2><p>Tekrar denersen ikinci bir sipariş oluşmaz.</p>${button('Tekrar Dene','submit','button primary',sending)}</section>`;
 }
+function pickupArchiveRows(){
+ return pickupOrdersForProfile().filter(d=>d.receipt&&!activePickup(d)).sort((a,b)=>b.date-a.date);
+}
+function showPickupArchive(){
+ const closed=pickupArchiveRows();
+ const list=closed.map(d=>{
+  const receipt=d.receipt!,[title]=pickupLabels[receipt.status];
+  return `<li><strong>${title}</strong> · ${money(receipt.total)}<br><small>Sipariş kodu: <strong>${e(receipt.code)}</strong> · ${e(new Date(d.date).toLocaleString('tr-TR'))}</small></li>`;
+ }).join('');
+ guestDialog('Sipariş Arşivi',list?`<p class="muted">Bu cihazdaki tamamlanan Gel-Al siparişleri.</p><ul class="guest-history">${list}</ul>`:'<p>Arşivde henüz sipariş yok.</p>');
+}
 function pickupActivityContent(){
- const all=pickupOrdersForProfile().filter(d=>d.receipt);
- if(!all.length)return '';
- const rows=all.sort((a,b)=>Number(activePickup(b))-Number(activePickup(a))||b.date-a.date).slice(0,8);
- return `<section class="guest-panel pickup-activity"><div class="guest-section-head"><h2>Gel-Al Siparişlerim</h2>${all.some(activePickup)?button('Durumu Yenile','status'):''}</div>
+ const rows=pickupOrdersForProfile().filter(d=>d.receipt&&activePickup(d)).sort((a,b)=>b.date-a.date).slice(0,8);
+ const closed=pickupArchiveRows().length;
+ const archive=closed?button('Sipariş Arşivi · '+closed,'pickup-archive'):'';
+ if(!rows.length)return archive?`<div class="guest-entry-tools">${archive}</div>`:'';
+ return `<section class="guest-panel pickup-activity"><div class="guest-section-head"><h2>Gel-Al Siparişlerim</h2><div class="button-row">${button('Durumu Yenile','status')}${archive}</div></div>
  <div class="pickup-receipts">${rows.map(d=>{
   const receipt=d.receipt!, [title,body]=pickupLabels[receipt.status];
-  const payment=receipt.status==='delivered'?'':receipt.total?' · Teslimde ödeme':' · Ücretsiz';
+  const payment=receipt.total?' · Teslimde ödeme':' · Ücretsiz';
   return `<article><h3>${title}</h3><p>Sipariş kodu: <strong>${e(receipt.code)}</strong> · ${money(receipt.total)}${payment}</p><small class="muted">${body}</small></article>`;
  }).join('')}</div></section>`;
 }
@@ -427,6 +439,7 @@ root.addEventListener('click',ev=>{
  else if(action==='submit')void submit();
  else if(action==='submit-discount')void submit(true);
  else if(action==='campaign-refresh')void loadCampaign();
+ else if(action==='pickup-archive'&&isPickup)showPickupArchive();
  else if(action==='status')void (isPickup?pickupStatus():checkStatus());
  else if(action==='new'&&!isPickup){current=null;remember();cart.clear();error='';render();void loadCampaign();}
  else if(action==='basket')document.getElementById('guest-basket')?.scrollIntoView({behavior:'smooth'});

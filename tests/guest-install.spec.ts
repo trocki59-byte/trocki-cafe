@@ -290,3 +290,27 @@ test('ready push only opts in by button and associates the current pickup receip
  await expect(page.getByText('Hazır bildirimi kapatıldı.')).toBeVisible();
  await expect.poll(()=>actions).toEqual(['config','subscribe','unsubscribe']);
 });
+
+test('delivered pickups leave the live menu and remain accessible in the order archive',async({page})=>{
+ const shop='f'.repeat(64), id='ffb5ea2d-ff58-4826-9cc5-1d5819ce9f3c';
+ let delivered=false;
+ await page.addInitScript(({shop,id})=>{
+  localStorage.setItem('trocki-cafe-guest-profile-v1',JSON.stringify({id:'profile',details:{first:'Ada',last:'Deniz',phone:'05321112233'},history:[]}));
+  localStorage.setItem('trocki-cafe-pickup-orders-v1',JSON.stringify([{id,shop,profileId:'profile',items:[{productId:'cay',qty:1}],total:4000,receipt:{status:'ready',code:'ARSIV123',total:4000},date:Date.now()}]));
+ },{shop,id});
+ await page.route('**/rest/v1/rpc/cafe2_pickup_menu',r=>r.fulfill({json:{name:'Deneme Kafe',products:[item],acceptingOrders:true}}));
+ await page.route('**/rest/v1/rpc/cafe2_pickup_status',r=>r.fulfill({json:{status:delivered?'delivered':'ready',code:'ARSIV123',total:4000}}));
+ await page.goto(clean+'#gelal='+shop);
+ await expect(page.getByText('ARSIV123',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Sepete Ekle',exact:true}).click();
+ delivered=true;
+ await page.getByRole('button',{name:'Durumu Yenile',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Gel-Al Siparişlerim',exact:true})).toHaveCount(0);
+ await expect(page.getByText('ARSIV123',{exact:true})).toHaveCount(0);
+ await expect(page.getByRole('heading',{name:'Menü',exact:true})).toBeVisible();
+ await expect(page.locator('#guest-basket')).toContainText('1 × Demleme Çay');
+ await page.getByRole('button',{name:/^Sipariş Arşivi/}).click();
+ const archive=page.getByRole('dialog');
+ await expect(archive.getByText('ARSIV123',{exact:true})).toBeVisible();
+ await expect(archive.getByText('Teslim edildi',{exact:true})).toBeVisible();
+});
