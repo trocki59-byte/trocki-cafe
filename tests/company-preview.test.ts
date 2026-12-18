@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+test('business separation, pairing, orders, cashier rights and attribution', async()=>{
+ const db=new PGlite();
+ const val=async(q:string, p:unknown[]=[])=>(await db.query<{v:any}>(q,p)).rows[0]?.v;
+ const get=(t:string)=>val('select public.cafe2_snapshot($1) v',[t]);
+ const act=(t:string,a:unknown,id=crypto.randomUUID())=>val('select public.cafe2_action($1,$2::jsonb,$3) v',[t,JSON.stringify(a),id]);
+ try{
+  await db.exec("create role anon; create role authenticated; create schema auth; create table auth.users(id uuid primary key); create function auth.uid() returns uuid language sql stable as $$select null::uuid$$;");
+  await db.exec(await readFile(new URL('../backend/setup.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../backend/migrations/20261218_company_preview.sql',import.meta.url),'utf8'));
+  const a='a'.repeat(64),b='b'.repeat(64);
+  await val("insert into private.cafe2_licenses values(private.cafe2_hash($1),now()+interval '1 hour',null),(private.cafe2_hash($2),now()+interval '1 hour',null)",[a,b]);
+  await db.exec('set role anon');
+  const setup=(k:string,name:string)=>val('select public.cafe2_setup($1,$2::jsonb,$3,$4::jsonb) v',[k,JSON.stringify({name,address:'Test adresi'}),'Yönetici','[{"name":"Test Garson","role":"waiter"},{"name":"Test Kasiyer","role":"cashier"}]']);
+  const A=await setup(a,'Kafe A'), B=await setup(b,'Kafe B');
+  await assert.rejects(()=>setup(a,'Kafe C'),/kullanılmış/);
+  await assert.rejects(()=>val('select * from private.cafe2_devices'),/permission denied/);
+  await assert.rejects(()=>get('f'.repeat(64)),/bağlantısı yok/);
+  const init=await get(A);
+  assert.equal(init.companyName,'Kafe A');assert.equal(init.products.length,0);
+  const w=init.members.find((s:any)=>s.role==='waiter');const c=init.members.find((s:any)=>s.role==='cashier');
+  const invite=(t:string,id:string)=>val('select public.cafe2_invite($1,$2) v',[t,id]);
+  const join=(k:string)=>val('select public.cafe2_join($1) v',[k]);
+  await assert.rejects(()=>invite(B,w.id),/bulunamadı/);
+  const once=await invite(A,w.id), W=await join(once), C=await join(await invite(A,c.id));
+  await assert.rejects(()=>join(once),/kullanılmış/);await assert.rejects(()=>invite(W,c.id),/yönetici/);
+  assert.equal((await get(W)).members.length,0);
+  await act(A,{type:'save_product',product:{id:'cay',name:'Çay',category:'Çaylar',price:3000,active:true,icon:'tea'}});
+  const order={type:'add_order',table:1,items:[{productId:'cay',qty:2}]},req=crypto.randomUUID();
+  await act(W,order,req);await act(W,order,req);
+  const first=(await get(C)).bills[0];assert.equal(first.items.length,1);assert.equal(first.items[0].createdByName,'Test Garson');
+  assert.equal((await get(B)).bills.length,0);assert.equal((await get(B)).products.length,0);
+  const pay={type:'pay',billId:first.id,amount:6000,method:'cash'};
+  await assert.rejects(()=>act(W,pay),/yetkiniz/);assert.ok((await act(C,pay)).bills[0].closedAt);
+  assert.equal((await get(W)).bills.length,0);
+  await act(A,{type:'set_member',member:w,remove:true});await assert.rejects(()=>get(W),/bağlantısı yok/);
+  await act(A,{type:'set_company_details',info:{name:'Kafe A Yeni',address:'Yeni adres'}});
+  assert.equal((await get(A)).companyName,'Kafe A Yeni');assert.equal((await get(B)).companyName,'Kafe B');
+ }finally{await db.close();}
+});

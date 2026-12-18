@@ -16,6 +16,7 @@ export type Action =
  | {type:'set_stock';productId:string;quantity:number|null;expected:number|null}
  | {type:'set_tables';count:number}
  | {type:'set_company_name';name:string}
+ | {type:'set_company_details';info:{name:string;address:string;phone:string;email:string;taxOffice:string;taxNumber:string}}
  | {type:'set_member';member:Staff;remove?:boolean};
 export const money=(n:number)=>new Intl.NumberFormat('tr-TR',{style:'currency',currency:'TRY',maximumFractionDigits:2}).format(n/100);
 export function parseMoney(value:string):number {
