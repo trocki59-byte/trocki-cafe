@@ -116,3 +116,20 @@ test('manager can print a cafe-specific pickup installation QR and its phone lin
  await expect(page.getByRole('heading',{name:'Mola Cafe',exact:true})).toBeVisible();
  await expect(page.getByText('Gel-al · Siparişin adına hazırlanır.')).toBeVisible();
 });
+
+test('an incoming pickup shows on the register home without opening the pickup dialog',async({page})=>{
+ const id='99999999-1111-4111-8111-111111111112';
+ let incoming=false;
+ await page.addInitScript(()=>localStorage.setItem('trocki-cafe-company-device-v1','test-staff'));
+ await page.route('**/rest/v1/rpc/cafe2_snapshot',r=>r.fulfill({json:{companyName:'Test Kafe',staff:manager,bills:[],tableCount:12,products:[product],members:[manager],staffNames:{}}}));
+ await page.route('**/rest/v1/rpc/cafe2_pickup_queue',r=>r.fulfill({json:incoming?[{id,code:'99999999',name:'Ada Deniz',status:'waiting',total:4000,createdAt:new Date().toISOString(),items:[{name:product.name,qty:1,price:4000}]}]:[]}));
+ await page.goto(start);
+ await expect(page.getByRole('heading',{name:'Masalar',exact:true})).toBeVisible();
+ await expect(page.locator('[data-pickup-home]')).toBeHidden();
+ incoming=true;
+ const banner=page.locator('[data-pickup-home]');
+ await expect(banner.getByText('Ada Deniz',{exact:true})).toBeVisible({timeout:8000});
+ await expect(banner).toContainText('40,00');
+ await expect(banner).toContainText('Demleme Çay');
+ await expect(page.locator('#modal')).toBeHidden();
+});

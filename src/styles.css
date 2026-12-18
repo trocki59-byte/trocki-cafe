@@ -85,3 +85,5 @@ dialog.staff-photo-dialog{box-sizing:border-box;width:min(calc(100% - 24px),540p
 @media(max-width:700px){.staff-terminal-title{display:none}.mobile-staff-heading{display:flex;align-items:center;padding:6px 18px;background:var(--surface);border-bottom:1px solid var(--line);font-size:13px}}
 
 .pickup-install-qr{margin:1rem 0}.pickup-install-actions{margin-bottom:.75rem}
+
+.pickup-home{border-inline-start:4px solid var(--green)}.pickup-home[hidden]{display:none}.pickup-home .section-top{margin-bottom:.5rem;flex-wrap:wrap}.pickup-home-order{display:flex;justify-content:space-between;gap:1rem;padding:.4rem 0}.pickup-home-order small{display:block;color:var(--muted)}
