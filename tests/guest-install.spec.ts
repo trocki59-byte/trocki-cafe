@@ -100,10 +100,14 @@ test('eligible member can select a free drink and see zero as the quoted total',
   expect(r.request().postDataJSON()).toMatchObject({p_total:4000,p_percent:100,p_discounted_total:0,p_proof:proof});
   return r.fulfill({json:'waiting'});
  });
+ await page.route('**/rest/v1/rpc/cafe2_guest_status',r=>r.fulfill({json:'accepted'}));
  await page.goto(clean+'#masa='+key);
  await expect(page.getByText('Demleme Çay · 5 puana 1 Demleme Çay hediye')).toBeVisible();
  await page.getByRole('button',{name:'Sepete Ekle',exact:true}).click();
  await expect(page.locator('.guest-campaign')).toContainText('0,00');
  await page.getByRole('button',{name:'Hediyeyi Kullan ve Siparişi Gönder'}).click();
  await expect(page.getByRole('heading',{name:'Sipariş kasaya ulaştı'})).toBeVisible();
+ await page.getByRole('button',{name:'Durumu Yenile'}).click();
+ await expect(page.getByRole('heading',{name:'Hediyen onaylandı'})).toBeVisible();
+ await expect(page.getByText('Bu QR siparişi için ücret alınmaz.')).toBeVisible();
 });

@@ -114,7 +114,9 @@ function render(){
  if(!menu)main=`<section class="guest-panel"><h2>${loading?'Menü yükleniyor…':'Menü açılamadı'}</h2>${error?`<p role="alert">${e(error)}</p>`:''}${isKey&&!loading?button('Tekrar Dene','refresh'):''}</section>`;
  else{
   const list=products.filter(p=>categoryMatches(p,category)&&p.name.toLocaleLowerCase('tr').includes(query.toLocaleLowerCase('tr').trim()));
-  const result=current?.status?statuses[current.status]:null;
+  const result=current?.status==='accepted'&&current.discount?.free&&current.discount.total===0
+    ?['Hediyen onaylandı','Bu QR siparişi için ücret alınmaz.']
+    :current?.status?statuses[current.status]:null;
   if(result)main=`<section class="guest-panel guest-result"><span class="guest-result-icon">${icon(current?.status==='accepted'?'check':'receipt',30)}</span><h2>${e(result[0])}</h2><p>${e(result[1])}</p><p>Masa ${menu.table} · ${money(current!.discount?.total??current!.total)}${current!.discount?(current!.discount.free?' · Üye hediyesi':' · Üye indirimi'):''}</p>${current?.status==='waiting'?button('Durumu Yenile','status'):button('Yeni Sipariş','new','button primary')}</section>`;
   else if(current)main=`<section class="guest-panel guest-result"><h2>Sipariş kontrol ediliyor</h2><p>Aynı siparişi tekrar denemek ikinci bir kayıt oluşturmaz.</p><p>${money(current.total)}</p>${button(sending?'Gönderiliyor…':'Tekrar Dene','submit','button primary',sending)}</section>`;
   else main=`<section class="guest-menu"><div class="guest-section-head"><h2>Menü</h2>${button('Menüyü Yenile','refresh','button secondary',loading)}</div>
