@@ -77,3 +77,9 @@ dialog.staff-photo-dialog{box-sizing:border-box;width:min(calc(100% - 24px),540p
 .guest-qr-print img{display:block;width:min(100%,300px);height:auto;margin:8px auto;background:#fff}
 @media(max-width:700px){.guest-queue-button{font-size:11px;padding:7px}.top-right:has(.guest-queue-button) .connection{display:none}}
 @media print{body:has(.guest-qr-print){background:#fff;color:#000}body:has(.guest-qr-print) #app,body:has(.guest-qr-print) #toast,dialog:has(.guest-qr-print)>:not(.guest-qr-print){display:none!important}dialog:has(.guest-qr-print){position:static;width:100%;max-width:none;border:0;box-shadow:none;background:#fff;color:#000}dialog:has(.guest-qr-print)::backdrop{display:none}}
+
+.staff-name-line,.staff-terminal-title{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-width:0}
+.staff-name-line strong{overflow-wrap:anywhere}
+.staff-role-tag{font-size:11px;font-weight:650;white-space:nowrap;color:var(--green);background:var(--soft);border:1px solid var(--line);padding:2px 7px;border-radius:999px;line-height:1.35}
+.mobile-staff-heading{display:none}
+@media(max-width:700px){.staff-terminal-title{display:none}.mobile-staff-heading{display:flex;align-items:center;padding:6px 18px;background:var(--surface);border-bottom:1px solid var(--line);font-size:13px}}

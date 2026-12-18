@@ -39,3 +39,17 @@ for(const mobile of [false,true])test(mobile?'Garson telefonda kendi fotoğrafı
   await expect(card.getByRole('heading',{name:'Personeli Düzenle'})).toBeVisible();
  }
 });
+
+test('names carry the explicit role beside them in the staff list and active identity',async({page})=>{
+ const employees=[{...manager,name:'Ayşe Kaya'},{...waiter,name:'Can Kaya'},{...noPhoto,name:'Deniz Kaya',role:'cashier'}];
+ await page.addInitScript(()=>localStorage.setItem('trocki-cafe-company-device-v1','test-device'));
+ await page.route('**/rest/v1/rpc/cafe2_snapshot',r=>r.fulfill({json:{staff:employees[0],companyName:'Test Kafe',bills:[],products:[],tableCount:12,staffNames:{},members:employees}}));
+ await page.route('**/rest/v1/rpc/cafe2_staff_avatars',r=>r.fulfill({json:{}}));
+ await page.goto(url);
+ await expect(page.locator('.profile .staff-name-line')).toHaveText(/Ayşe Kaya.*Yönetici/);
+ await page.getByRole('button',{name:'Ayarlar',exact:true}).click();
+ for(const [name,role] of [['Ayşe Kaya','Yönetici'],['Deniz Kaya','Kasiyer'],['Can Kaya','Garson']]){
+  const line=page.locator('.member .staff-name-line').filter({hasText:name});
+  await expect(line.getByText(role,{exact:true})).toBeVisible();
+ }
+});
