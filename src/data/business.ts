@@ -30,6 +30,7 @@ export class BusinessClient extends CafeClient {
   localStorage.setItem(sessionKey,token);
  }
  async join(code:string){const token=await this.request<string>('cafe2_join',{p_code:code});localStorage.setItem(sessionKey,token);}
+ seedMenu(){return this.request<View>('cafe2_seed_menu',{p_token:this.token});}
  invite(id:string){return this.request<string>('cafe2_invite',{p_token:this.token,p_member:id});}
  async logout(){
   if(this.pending)throw new Error('Bekleyen işlemi doğrulamadan çıkış yapmayın.');

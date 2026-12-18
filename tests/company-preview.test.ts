@@ -11,6 +11,7 @@ test('business separation, pairing, orders, cashier rights and attribution', asy
   await db.exec("create role anon; create role authenticated; create schema auth; create table auth.users(id uuid primary key); create function auth.uid() returns uuid language sql stable as $$select null::uuid$$;");
   await db.exec(await readFile(new URL('../backend/setup.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../backend/migrations/20261218_company_preview.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../backend/migrations/20261218_company_seed_menu.sql',import.meta.url),'utf8'));
   const a='a'.repeat(64),b='b'.repeat(64);
   await val("insert into private.cafe2_licenses values(private.cafe2_hash($1),now()+interval '1 hour',null),(private.cafe2_hash($2),now()+interval '1 hour',null)",[a,b]);
   await db.exec('set role anon');
@@ -39,5 +40,12 @@ test('business separation, pairing, orders, cashier rights and attribution', asy
   await act(A,{type:'set_member',member:w,remove:true});await assert.rejects(()=>get(W),/bağlantısı yok/);
   await act(A,{type:'set_company_details',info:{name:'Kafe A Yeni',address:'Yeni adres'}});
   assert.equal((await get(A)).companyName,'Kafe A Yeni');assert.equal((await get(B)).companyName,'Kafe B');
+  const seed=(t:string)=>val('select public.cafe2_seed_menu($1) v',[t]);
+  await assert.rejects(()=>seed(C),/yönetici/);
+  const seeded=await seed(A);
+  assert.equal(seeded.products.length,105);assert.equal(seeded.products.find((row:any)=>row.id==='cay').price,3000);
+  assert.deepEqual((await seed(A)).products,seeded.products);
+  assert.equal((await get(B)).products.length,0);
+
  }finally{await db.close();}
 });
