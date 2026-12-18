@@ -42,7 +42,7 @@ self.addEventListener('notificationclick', event => {
   event.notification.close();
   event.waitUntil((async () => {
     const url = new URL('isletme/musteri/', scope);
-    url.hash = 'gelal=' + data.shop;
+    url.searchParams.set('kafe', data.shop);
     const windows = await self.clients.matchAll({type:'window', includeUncontrolled:true});
     const open = windows.find(client => client.url === url.href);
     if (open) return open.focus();

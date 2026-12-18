@@ -24,7 +24,7 @@ test('a valid ready push shows a generic notification and click opens the pickup
  assert.equal(received[0][1].body,'Siparişinizi teslim alabilirsiniz.');
  assert.doesNotMatch(JSON.stringify(received),/SHOULD NOT SHOW/);
  await send('notificationclick',{notification:{close(){},data:received[0][1].data,tag:received[0][1].tag}});
- assert.equal(opened[0],base+'isletme/musteri/#gelal='+shop);
+ assert.equal(opened[0],base+'isletme/musteri/?kafe='+shop);
  await send('notificationclick',{notification:{close(){},data:{shop:'https://bad.example/'},tag:received[0][1].tag}});
  assert.equal(opened.length,1);
 });

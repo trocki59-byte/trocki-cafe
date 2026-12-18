@@ -1,7 +1,7 @@
 // Only installation assets are cached. Never cache API, auth, orders or payments.
 const scope = self.registration.scope;
 const prefix = 'trocki-cafe-pwa:' + new URL(scope).pathname + ':';
-const cacheName = prefix + 'd26cfbfb6f2b90df';
+const cacheName = prefix + '84cd847ecb7bc606';
 const files = ['offline.html', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'].map(path => new URL(path, scope).href);
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(files.map(url => new Request(url, {cache: 'reload'})))));
@@ -42,7 +42,7 @@ self.addEventListener('notificationclick', event => {
   event.notification.close();
   event.waitUntil((async () => {
     const url = new URL('isletme/musteri/', scope);
-    url.hash = 'gelal=' + data.shop;
+    url.searchParams.set('kafe', data.shop);
     const windows = await self.clients.matchAll({type:'window', includeUncontrolled:true});
     const open = windows.find(client => client.url === url.href);
     if (open) return open.focus();

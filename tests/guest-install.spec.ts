@@ -160,7 +160,6 @@ test('the remembered menu refreshes with a read-only code and never keeps the ta
 test('pickup order from a fresh phone needs no table and displays ready by reference',async({page})=>{
  const pickup='d'.repeat(64), mock='**/rest/v1/rpc/';
  let state='waiting';
- await page.route(mock+'cafe2_pickup_find',r=>r.fulfill({json:[{name:'Mola Cafe',key:pickup}]}));
  await page.route(mock+'cafe2_pickup_menu',r=>r.fulfill({json:{name:'Mola Cafe',products:[item],acceptingOrders:true}}));
  await page.route(mock+'cafe2_pickup_submit',r=>{
   const d=r.request().postDataJSON();
@@ -170,10 +169,11 @@ test('pickup order from a fresh phone needs no table and displays ready by refer
  });
  await page.route(mock+'cafe2_pickup_status',r=>r.fulfill({json:{status:state,code:'D413AB17',total:4000}}));
  await page.goto(clean);
- await page.getByLabel('Kafe adı').fill('Mola');
- await page.getByRole('button',{name:'Kafe Bul'}).click();
- await page.getByRole('link',{name:'Mola Cafe',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Kafe Bul',exact:true})).toHaveCount(0);
+ await page.goto(clean+'?kafe='+pickup);
+ await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href',new RegExp('/cafe-pickup-manifest\\?kafe='+pickup+'$'));
  await expect(page.getByText('Gel-al · Siparişin adına hazırlanır.')).toBeVisible();
+ await expect(page.getByRole('link',{name:'Kafe Değiştir',exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:'Sepete Ekle',exact:true}).click();
  await page.getByRole('button',{name:'Üye Ol ve Devam Et',exact:true}).click();
  await page.getByLabel('Ad',{exact:true}).fill('Ada');

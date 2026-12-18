@@ -3,7 +3,7 @@ import {isInstalled,registerInstallation,requestInstallation} from './pwa/instal
 import {guestAppUrl} from './pwa/guest-qr.ts';
 import {guestRequest,type GuestMenu,type GuestProduct,type GuestItem,type GuestOrderStatus} from './data/guest.ts';
 import {disablePickupPush,enablePickupPush,pushState,syncPickupPush} from './pwa/pickup-push.ts';
-import {pickupShopUrl,validPickupKey,type PickupReceipt,type PickupShop,type PickupStatus} from './data/pickup.ts';
+import {readPickupEntry,rememberedPickup,rememberPickupIfFirst,type PickupReceipt,type PickupStatus} from './data/pickup.ts';
 import {money,type Product} from './domain/bill.ts';
 import {categoryMatches,packageTabs,hasPackagingArt,productMedia} from './ui/product-media.ts';
 import {escape as e,icon} from './ui/icons.ts';
@@ -29,7 +29,7 @@ function installGuide(){
  guestDialog('Telefonuna ekle',`<p><strong>iPhone:</strong> Safari’de <strong>Paylaş → Ana Ekrana Ekle → Ekle</strong>.</p>
  <p><strong>Android:</strong> Aşağıdaki düğmeye bas. Kurulum penceresi açılmazsa Chrome menüsünden <strong>Uygulamayı yükle</strong> veya <strong>Ana ekrana ekle</strong>.</p>
  <button type="button" data-guest-dialog="install-now" class="button primary wide">Yüklemeyi Başlat</button><p class="muted" data-install-state role="status"></p>
- <p class="muted">${isPickup?'Kafenin Gel-Al menüsü hazır. İlk açılışta kafe görünmezse bir kez adıyla bul.':'Gel-al için uygulamayı açınca kafenin adını ara. Masa servisi istersen masanın QR kodunu okut.'} Kurmadan da devam edebilirsin.</p>`);
+ <p class="muted">${isPickup?'Kafenin Gel-Al menüsü hazır. Ana ekrandaki simge bu kafeyi açar.':'Gel-Al için kafenin kendi kurulum QR kodunu okut. Masa servisi için masanın QR kodunu kullan.'} Kurmadan da devam edebilirsin.</p>`);
 }
 function showProfile(){
  const d=profile?.details;
@@ -72,16 +72,9 @@ dialog.addEventListener('click',event=>{
 const key=new URLSearchParams(location.hash.slice(1)).get('masa')||'';
 const isKey=/^[a-f0-9]{64}$/.test(key);
 const storageKey='trocki-cafe-guest:'+key;
-const pickupPreference='trocki-cafe-pickup-shop-v1';
 const pickupDraftKey='trocki-cafe-pickup-orders-v1';
-const hash=new URLSearchParams(location.hash.slice(1));
-let pickupKey='';
-if(!isKey){
- try{pickupKey=hash.get('gelal')||(!hash.has('kafe-sec')?localStorage.getItem(pickupPreference):null)||'';}catch{/* Storage unavailable. */}
-}
-const isPickup=validPickupKey(pickupKey);
-let foundShops:PickupShop[]=[];
-let shopQuery='',searchMessage='';
+const pickupKey=readPickupEntry(new URL(location.href),rememberedPickup());
+const isPickup=Boolean(pickupKey);
 type PickupDraft={id:string;shop:string;profileId:string;items:GuestItem[];total:number;proof?:string;net?:number;receipt?:PickupReceipt;date:number;archived?:boolean};
 let pickupDrafts:PickupDraft[]=[];
 try{const a=JSON.parse(localStorage.getItem(pickupDraftKey)||'[]');if(Array.isArray(a))pickupDrafts=a;}catch{/* No saved pickup orders. */}
@@ -95,11 +88,8 @@ function storePickup(d:PickupDraft){
  pickupDrafts=[d,...pickupDrafts.filter(x=>x.id!==d.id)];
  try{localStorage.setItem(pickupDraftKey,JSON.stringify(pickupDrafts));}catch{/* Keep current session working. */}
 }
-function pickupChooser(){
- return `<section class="guest-panel"><h2>Gel-Al</h2><p>Kafeni bul, siparişini ver, hazır olduğunda tezgahtan adına al. Masa QR’ı gerekmez.</p>
- <form id="pickup-search-form"><label class="field">Kafe adı<input name="shop" required minlength="3" maxlength="80" value="${e(shopQuery)}"></label>
- <button type="submit" class="button primary">Kafe Bul</button></form>
- <p role="status">${e(searchMessage)}</p><div class="button-row">${foundShops.map(shop=>`<a class="button secondary" href="${e(pickupShopUrl(base,shop.key))}">${e(shop.name)}</a>`).join('')}</div></section>`;
+function pickupStart(){
+ return '<section class="guest-panel"><h2>Gel-Al</h2><p>Kafenin kendi kurulum karekodunu telefon kamerasıyla okut veya işletmenin verdiği bağlantıyı aç.</p></section>';
 }
 const pickupLabels:Record<PickupStatus,[string,string]>={
  waiting:['Sipariş kasaya ulaştı','Siparişin hazır olduğunda burada görünür. Ödemeyi teslimde yapabilirsin.'],
@@ -202,19 +192,6 @@ async function pickupStatus(){
   if(delivered||restored)void loadCampaign();
  }finally{pickupPolling=false;}
 }
-root.addEventListener('submit',event=>{
- const form=event.target as HTMLFormElement;if(form.id!=='pickup-search-form')return;
- event.preventDefault();shopQuery=String(new FormData(form).get('shop')||'').trim();
- const request=shopQuery;searchMessage='Kafeler aranıyor…';foundShops=[];render();
- void (async()=>{
-  try{
-   const result=await guestRequest<PickupShop[]>('cafe2_pickup_find',{p_query:request});
-   if(shopQuery!==request)return;
-   foundShops=result.filter(x=>validPickupKey(x.key));searchMessage=foundShops.length?'':'Bu adla gel-al siparişi alan bir kafe bulunamadı.';
-  }catch{searchMessage='Arama şu anda açılamadı. Biraz sonra yeniden dene.';}
-  render();
- })();
-});
 const cafeKey='trocki-cafe-remembered-menu-v1';
 type BrowsingMenu={name:string;products:GuestProduct[];browseKey?:string};
 let savedCafe:BrowsingMenu|null=null;
@@ -291,7 +268,7 @@ function render(){
  const browsing=!isKey?savedCafe:null;
  const products=(menu?.products||browsing?.products||[]).map(p=>({...p,active:true} satisfies Product));
  const groups=['Tümü',...packageTabs(products),...new Set(products.map(p=>p.category))];
- const tools=`<div class="guest-entry-tools">${button(profile?'Profilim':'Müşteri Profili','profile')}${!isInstalled()?button('Telefona Ekle','install'):''}${isInstalled()&&menu&&!isPickup?button('Başka Masa QR’ı','scan'):''}${isPickup?`<a class="button secondary" href="${appUrl.href}#kafe-sec">Kafe Değiştir</a>${button('Masa QR’ı Okut','scan')}`:''}</div>`;
+ const tools=`<div class="guest-entry-tools">${button(profile?'Profilim':'Müşteri Profili','profile')}${!isInstalled()&&(isPickup||isKey)?button('Telefona Ekle','install'):''}${isInstalled()&&menu&&!isPickup?button('Başka Masa QR’ı','scan'):''}</div>`;
  const welcome=`<header class="guest-hero"><div class="guest-shell"><span class="guest-kicker">${isPickup?'GEL-AL':isKey?'MASADAN SİPARİŞ':'MÜŞTERİ MENÜSÜ'}</span><h1>${e(menu?.name||browsing?.name||'Troçki Kafe')}</h1>${isPickup?'<p>Gel-al · Siparişin adına hazırlanır.</p>':menu?`<p>Masa ${menu.table} · Menüden seç, siparişini kasaya gönder.</p>`:browsing?'<p>Bu kafenin menüsü telefonunda kayıtlı.</p>':'<p>Masanızdaki QR kodu ile menüyü açın.</p>'}</div></header>`;
  let main='';
  if(!menu)main=`<section class="guest-panel"><h2>${loading?'Menü yükleniyor…':'Menü açılamadı'}</h2>${error?`<p role="alert">${e(error)}</p>`:''}${(isKey||isPickup)&&!loading?button('Tekrar Dene','refresh'):''}</section>`;
@@ -318,7 +295,7 @@ function render(){
    }
  if(error&&menu)main=`<p class="guest-error" role="alert">${e(error)}</p>`+main;
  if(!isKey&&!isPickup){
-  main=pickupChooser()+`<section class="guest-panel"><h2>${browsing?'Masadan sipariş ver':'Masa QR kodunu okut'}</h2><p>${browsing?'Sipariş vermek veya başka bir kafenin menüsüne geçmek için masandaki QR kodunu okut.':'İlk kullanımda masanın üzerindeki QR kodunu kullan. Kafe bu telefonda hatırlanır.'}</p>${button('QR Kodunu Okut','scan','button primary wide')}</section>`;
+  main=pickupStart()+`<section class="guest-panel"><h2>${browsing?'Masadan sipariş ver':'Masa QR kodunu okut'}</h2><p>${browsing?'Masadan sipariş vermek için masandaki QR kodunu okut.':'İlk kullanımda masanın üzerindeki QR kodunu kullan. Kafe bu telefonda hatırlanır.'}</p>${button('QR Kodunu Okut','scan','button primary wide')}</section>`;
   if(browsing){
    const list=products.filter(p=>categoryMatches(p,category)&&p.name.toLocaleLowerCase('tr').includes(query.toLocaleLowerCase('tr').trim()));
    main+=`<section class="guest-menu"><div class="guest-section-head"><h2>Menü</h2>${browsing.browseKey?button('Menüyü Yenile','refresh','button secondary',loading):''}</div>
@@ -338,7 +315,9 @@ async function loadMenu(){
   if(isPickup){
    const value=await guestRequest<Omit<GuestMenu,'table'>>('cafe2_pickup_menu',{p_key:pickupKey});
    menu={...value,table:0};
-   try{localStorage.setItem(pickupPreference,pickupKey);}catch{/* Retain the current link. */}
+   rememberPickupIfFirst(pickupKey);
+   document.title=value.name+' · Gel-Al';
+   document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content',value.name);
   }else{menu=await guestRequest<GuestMenu>('cafe2_guest_menu',{p_key:key});saveCafe(menu);}
   error='';
  }

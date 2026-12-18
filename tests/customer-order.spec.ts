@@ -96,7 +96,7 @@ test('manager can print a cafe-specific pickup installation QR and its phone lin
  await page.getByRole('button',{name:'Gel-Al Ayarları',exact:true}).click();
  const qr=page.getByRole('img',{name:'Mola Cafe Gel-Al kurulum QR kodu'});
  await expect(qr).toBeVisible();
- const url=start+'musteri/?kur=1#gelal='+code;
+ const url=start+'musteri/?kafe='+code+'&kur=1';
  await expect(page.getByRole('link',{name:'Kurulum Sayfasını Aç'})).toHaveAttribute('href',url);
  await expect(page.getByRole('button',{name:'Kurulum QR Kodunu Yazdır'})).toBeVisible();
  const pixels=await qr.evaluate(async(el:HTMLImageElement)=>{
