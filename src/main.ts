@@ -5,11 +5,12 @@ import {staffPhotoJpeg} from './pwa/staff-photo.ts';
 import {categoryIcon} from './domain/catalog.ts';
 import {isInstalled,requestInstallation,registerInstallation} from './pwa/install.ts';
 import {CafeClient,readConnection,saveConnection} from './data/client.ts';
-import {BusinessClient,companyMode,type CompanyInfo,type SetupStaff} from './data/business.ts';
+import {BusinessClient,companyMode,cashierTerminal,type CompanyInfo,type SetupStaff} from './data/business.ts';
 import {categories,money,paid,total,remainingBalance,parseMoney,maxStock,type View,type Action,type Product,type Bill,type Role} from './domain/bill.ts';
 import {icon,escape as e} from './ui/icons.ts';
 import {businessDate,productSalesForDate} from './domain/product-sales.ts';
 const business=companyMode?new BusinessClient():null;
+const cashierTerminalUrl=location.pathname+'?kasa=1';
 const directStaffCode=business?readDeviceQr(location.href):null;
 if(directStaffCode&&location.hash)history.replaceState(null,'',location.pathname+location.search);
 let staffCardEpoch=0;
@@ -40,7 +41,25 @@ function businessInstallSteps(){return `<div class="install-instructions">
 function businessInstallQr(){showModal(`<h2>Telefon Kurulum QR’ı</h2><p>Çalışanlar bunu telefonun normal kamerasıyla okutabilir. Bu QR uygulamayı açar; işletmeye giriş hakkı vermez.</p><img src="${businessInstallImage}" alt="Troçki Kafe telefon kurulum QR kodu" style="display:block;width:min(100%,440px);height:auto;margin:0 auto 1rem"/><div class="button-row"><a class="button secondary" download href="${businessInstallImage}">QR Görselini İndir</a><a class="button secondary" href="${businessInstallUrl}">Kurulum Sayfası</a></div>`);}
 function installationCard(){return `<section class="surface install-card"><div class="install-card-icon">${icon('install',28)}</div><div><h2>Bilgisayar ve telefona kurun</h2><p>Aynı tasarım, aynı hesabınız ve aynı veritabanı. Uygulama masaüstü veya ana ekran simgesinden kendi penceresinde açılır.</p><div class="button-row">${installButton('button primary')}${btn('Kurulum Adımları','install-help','button secondary','book')}${business?btn('Telefon Kurulum QR’ı','business-install-qr','button secondary'):''}</div><p class="muted footnote">Sipariş ve ödeme işlemleri için internet bağlantısı gerekir.</p></div></section>`;}
 function installationHelp(){if(business){showModal(`<h2>Kafe İşletme’yi yükle</h2><p><strong>Bilgisayar:</strong> Chrome veya Edge’de Uygulamayı Yükle’ye bas.</p>${businessInstallSteps()}`);return;}showModal(`<span class="eyebrow">TROÇKİ-CAFE • KURULUM</span><h2>Her cihazda aynı kafe.</h2><p class="muted">Windows bilgisayar ve Android telefonlarda Chrome veya Edge ile bu adresi açın.</p><div class="install-instructions"><section><h3>Bilgisayar</h3><p>Uygulamadaki <strong>Uygulamayı Yükle</strong> düğmesine basın. Tarayıcının kurulum penceresi açılırsa <strong>Yükle</strong> ile onaylayın. Düğme istem açmıyorsa adres çubuğundaki yükleme simgesini veya tarayıcı menüsündeki uygulama yükleme seçeneğini kullanın.</p></section><section><h3>Android telefon</h3><p>Chrome’da <strong>Uygulamayı Yükle</strong> düğmesini kullanın veya tarayıcı menüsünden <strong>Uygulamayı yükle / Ana ekrana ekle</strong> seçeneğini açın. Ardından telefonun kurulum onayını verin.</p></section><section><h3>iPhone / iPad</h3><p>Safari’de <strong>Paylaş → Ana Ekrana Ekle</strong> seçeneğini kullanın.</p></section></div><p class="muted footnote">Kurulumdan sonra ilk girişi ana ekran simgesinden yapın. Tek kullanımlık cihaz kodu varsa onu kullanın; diğer personel kayıtlı e-posta adresiyle bağlantı isteyebilir. Aynı Supabase veritabanı kullanılır; veriler yeniden oluşturulmaz. İnternet bağlantısı gerekir.</p>`);}
-function header(){return `<header class="topbar"><div class="breadcrumb"><b class="business-name">${e(view?.companyName||"İşletme")}</b> <span>/</span> <strong>${({tables:'Masa Yönetimi',counter:'Tezgâh Satışı',products:'Ürün Yönetimi',reports:'Satış Raporları',settings:'Ayarlar',setup:'Kurulum Rehberi'} as Record<string,string>)[page]}</strong></div><div class="top-right">${business&&view?`<span class="staff-phone-avatar">${staffAvatar(view.staff.id,true)}</span>`:''}${installButton()}<span class="date">${new Intl.DateTimeFormat('tr-TR',{day:'numeric',month:'long',weekday:'long'}).format(new Date())}</span><span class="connection ${online?'connected':'offline'}">${icon(online?'check':'refresh',14)} ${client.isDemo?'Deneme modu':business&&!view?'Cihaz bekleniyor':online?'Bağlı':'Bağlantı yok'}</span></div></header>`;}
+function cashierEntryLink(){
+ return business&&view&&!cashierTerminal&&view.staff.role!=='waiter'?`<a href="${e(cashierTerminalUrl)}" target="_blank" rel="noopener" class="button secondary">Kasiyer Ekranını Aç</a>`:'';
+}
+function cashierSelectList(){
+ const rows=business?.cashierProfiles()||[];
+ return rows.length?`<div class="button-row terminal-cashiers">${rows.map(p=>btn(e(p.name)+(p.id===view?.staff.id?' (Aktif)':''),`switch-cashier:${e(p.id)}`,'button secondary','user',p.id===view?.staff.id?'disabled':'')).join('')}</div>`:'';
+}
+function cashierJoinForm(){
+ return `<form id="cashier-terminal-join" class="terminal-join"><label class="field">Kasiyer cihaz kodu<input name="code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required maxlength="64"/></label><button class="button primary" type="submit">Kasiyeri Bu Kasaya Bağla</button><p class="muted footnote">Her kasiyer, yöneticinin verdiği kodu yalnızca ilk bağlantıda kullanır.</p><p class="form-error" role="alert"></p></form>`;
+}
+function cashierSwitchControls(){
+ return cashierTerminal&&view?`<span class="staff-terminal-name">${e(view.staff.name)}</span>${btn('Kasiyer Değiştir','cashier-switch','button secondary','user')}`:'';
+}
+function verifyShiftReady(){
+ if(busy||client.pending){toast('Önce bekleyen işlemi tamamlayın.',true);return false;}
+ if(Object.keys(cart).length||Object.keys(counterCart).length){toast('Kasiyer değiştirmeden önce açık sepeti tamamlayın veya boşaltın.',true);return false;}
+ return true;
+}
+function header(){return `<header class="topbar"><div class="breadcrumb"><b class="business-name">${e(view?.companyName||"İşletme")}</b> <span>/</span> <strong>${({tables:'Masa Yönetimi',counter:'Tezgâh Satışı',products:'Ürün Yönetimi',reports:'Satış Raporları',settings:'Ayarlar',setup:'Kurulum Rehberi'} as Record<string,string>)[page]}</strong></div><div class="top-right">${cashierSwitchControls()}${business&&view?`<span class="staff-phone-avatar">${staffAvatar(view.staff.id,true)}</span>`:''}${installButton()}<span class="date">${new Intl.DateTimeFormat('tr-TR',{day:'numeric',month:'long',weekday:'long'}).format(new Date())}</span><span class="connection ${online?'connected':'offline'}">${icon(online?'check':'refresh',14)} ${client.isDemo?'Deneme modu':business&&!view?'Cihaz bekleniyor':online?'Bağlı':'Bağlantı yok'}</span></div></header>`;}
 function sidebar(){return `<aside class="sidebar"><a class="brand" href="#" aria-label="Troçki-Cafe ana sayfa"><span class="brand-mark"><img src="${import.meta.env.BASE_URL}app-icon.png?v=lettered-cup" alt=""/></span><span>Troçki<span class="brand-dash">-Cafe</span><small>KAFE YÖNETİMİ</small></span></a><div class="nav-label">ÇALIŞMA ALANI</div><nav aria-label="Ana menü">${[['tables','Masalar','tables'],...(canCounter()?[['counter','Tezgâh Satışı','receipt']]:[]),['products','Ürünler','products'],...(canPay()?[['reports','Raporlar','reports']]:[]),['settings','Ayarlar','settings']].map(([id,label,ico])=>btn(label,`nav:${id}`,`nav-item ${page===id?'active':''}`,ico)).join('')}</nav><div class="sidebar-bottom"><div class="help-card">${icon('book',23)}<strong>Birlikte çalışın</strong><p>Kasa ve garson telefonlarını aynı sisteme bağlayın.</p>${btn('Kurulum Rehberi','nav:setup','help-link')}</div><div class="profile">${staffAvatar(view?.staff.id)}<span><strong>${e(view?.staff.name||'Personel Girişi')}</strong><small>${view?roleNames[view.staff.role]:'Hesabınıza giriş yapın'}</small></span>${!client.isDemo&&(!business||view&&view.staff.role!=='manager')?btn('','logout','icon-button','logout','aria-label="Çıkış yap"'):''}</div></div></aside>`;}
 function demoBanner(){return client.isDemo?`<div class="demo-banner"><span><strong>Deneme alanı</strong> <span class="demo-detail">· Örnek veriler bu cihazda saklanır. Ortak sistem henüz bağlı değil.</span></span>${btn('Ortak sisteme bağlan','nav:setup','text-button')}</div>`:'';}
 function heading(title:string,sub:string,actions=''){return `<div class="page-heading"><div><h1>${title}</h1><p>${sub}</p></div><div class="heading-actions">${actions}</div></div>`;}
@@ -55,7 +74,7 @@ function companyLogoSource(){
  const key=companyLogoKey();
  if(key)return companyLogoCache?.key===key?companyLogoCache.src:'';
  if(!business||view?.companyLogoVersion==='none')return '';
- return view?.companyName?.trim().normalize('NFKC').toLocaleLowerCase('tr').replace(/é/g,'e')==='mola cafe'?import.meta.env.BASE_URL+'images/mola-cafe-kahve-fincani.jpg':'';
+ return view?.companyName?.trim().normalize('NFKC').toLocaleLowerCase('tr').replace(/é/g,'e')==='mola cafe'?import.meta.env.BASE_URL+'images/mola-cafe-buyuk-fincan.jpg':'';
 }
 function companyLogoImage(src:string){return src?`<img src="${e(src)}" alt="${e(view?.companyName||'Şirket')} amblemi"/>`:'';}
 function companyEmblem(){
@@ -76,7 +95,7 @@ async function paintCompanyLogo(){
  }catch{/* Logo availability never blocks point-of-sale screens. */}
  finally{if(companyLogoPending===key)companyLogoPending='';}
 }
-function tablesPage(){return `${companyEmblem()}${heading('Masalar','Güzel bir servis, düzenli bir masayla başlar.',(canCounter()?btn('Tezgâh Satışı','nav:counter','button primary','receipt'):'')+btn('Yenile','refresh','button secondary','refresh'))}${stats()}<div class="workspace"><section class="floor-menu"><div class="section-top"><div><h2>Masa görünümü <span class="count-tag">${view!.tableCount}</span></h2></div><div class="segmented">${[['all','Tümü'],['busy','Dolu'],['free','Boş']].map(([k,l])=>btn(l,`filter:${k}`,filter===k?'chosen':'')).join('')}</div></div><div class="table-grid">${Array.from({length:view!.tableCount},(_,i)=>i+1).filter(n=>filter==='all'||(filter==='busy'?!!billAt(n):!billAt(n))).map(n=>{const b=billAt(n);return `<button type="button" class="table-card ${b?'occupied':'vacant'} ${n===selected?'selected':''}" data-action="table:${n}" aria-label="Masa ${String(n).padStart(2,'0')} ${b?'Dolu':'Boş'}"><div class="table-card-top"><strong>Masa ${String(n).padStart(2,'0')}</strong><span class="status-tag">${b?'Dolu':'Boş'}</span></div><div class="table-drawing">${icon('tables',33)}</div><div class="table-card-bottom">${b?`<strong>${money(remainingBalance(b))}</strong><span>${icon('clock',13)} ${elapsed(b.openedAt)}</span>`:'<span>Sipariş bekleniyor</span><span class="add-hint">+</span>'}</div></button>`;}).join('')}</div><div class="floor-legend"><span><i class="legend-empty"></i>Boş masa</span><span><i class="legend-busy"></i>Dolu masa</span><span><i class="legend-selected"></i>Seçili masa</span></div><div id="menu-section">${catalog(false)}</div></section>${orderPanel()}</div>${Object.keys(cart).length?btn(`Siparişi Gör · ${money(Object.entries(cart).reduce((sum,[id,c])=>sum+(view!.products.find(p=>p.id===id)?.price||0)*c.qty,0))}`,'show-order','mobile-cart','receipt'):''}`;}
+function tablesPage(){return `${companyEmblem()}${heading('Masalar','Güzel bir servis, düzenli bir masayla başlar.',(canCounter()?btn('Tezgâh Satışı','nav:counter','button primary','receipt'):'')+btn('Yenile','refresh','button secondary','refresh')+cashierEntryLink())}${stats()}<div class="workspace"><section class="floor-menu"><div class="section-top"><div><h2>Masa görünümü <span class="count-tag">${view!.tableCount}</span></h2></div><div class="segmented">${[['all','Tümü'],['busy','Dolu'],['free','Boş']].map(([k,l])=>btn(l,`filter:${k}`,filter===k?'chosen':'')).join('')}</div></div><div class="table-grid">${Array.from({length:view!.tableCount},(_,i)=>i+1).filter(n=>filter==='all'||(filter==='busy'?!!billAt(n):!billAt(n))).map(n=>{const b=billAt(n);return `<button type="button" class="table-card ${b?'occupied':'vacant'} ${n===selected?'selected':''}" data-action="table:${n}" aria-label="Masa ${String(n).padStart(2,'0')} ${b?'Dolu':'Boş'}"><div class="table-card-top"><strong>Masa ${String(n).padStart(2,'0')}</strong><span class="status-tag">${b?'Dolu':'Boş'}</span></div><div class="table-drawing">${icon('tables',33)}</div><div class="table-card-bottom">${b?`<strong>${money(remainingBalance(b))}</strong><span>${icon('clock',13)} ${elapsed(b.openedAt)}</span>`:'<span>Sipariş bekleniyor</span><span class="add-hint">+</span>'}</div></button>`;}).join('')}</div><div class="floor-legend"><span><i class="legend-empty"></i>Boş masa</span><span><i class="legend-busy"></i>Dolu masa</span><span><i class="legend-selected"></i>Seçili masa</span></div><div id="menu-section">${catalog(false)}</div></section>${orderPanel()}</div>${Object.keys(cart).length?btn(`Siparişi Gör · ${money(Object.entries(cart).reduce((sum,[id,c])=>sum+(view!.products.find(p=>p.id===id)?.price||0)*c.qty,0))}`,'show-order','mobile-cart','receipt'):''}`;}
 function counterPage(){
  return `${heading('Tezgâh Satışı','Masa seçmeden ürün ekleyin, nakit veya kart ödemesini kaydedin.',btn('Masalara Dön','nav:tables','button secondary','tables'))}<div class="workspace"><section class="floor-menu" id="menu-section">${catalog(false)}</section>${orderPanel(true)}</div>${Object.keys(counterCart).length?btn('Sepeti Gör · '+money(draftTotalFor(counterCart)),'show-order','mobile-cart','receipt'):''}`;
 }
@@ -193,6 +212,7 @@ ${editing&&(companyLogoKey()||companyLogoSource())?'<label class="checkbox"><inp
 function setupRow(role:'cashier'|'waiter'){return `<label class="field">${roleNames[role]} ad soyad<input name="${role}" maxlength="80" autocomplete="off" placeholder="İsteğe bağlı"/></label>`;}
 function readCompany(str:(name:string)=>string):CompanyInfo{return {name:str('companyName').trim(),address:str('address').trim(),phone:str('phone').trim(),email:str('companyEmail').trim(),taxOffice:str('taxOffice').trim(),taxNumber:str('taxNumber').trim()};}
 function businessEntry(){
+ if(cashierTerminal)return `<section class="surface" style="max-width:660px;margin:0 auto"><h1>Kasiyer Ekranı</h1><p>Vardiyana başlamak için adını seç. İlk kullanımda yönetici koduyla bu kasaya bağlan.</p>${cashierSelectList()}${cashierJoinForm()}</section>`;
  if(directStaffCode&&!isInstalled())return `<section class="surface" style="max-width:780px;margin:0 auto"><h1>Troçki Kafe’yi Telefonuna Kur</h1><p>Kişisel QR doğrulandı. Kurulumdan sonra uygulamayı ana ekrandan aç ve <strong>Mevcut işletmeye bağlan → QR Kodunu Okut</strong>’ta bu aynı QR’ı göster. Yeni bir kod istemene gerek yok.</p>${installButton('button primary')}${businessInstallSteps()}</section>`;
  return `<section class="surface" style="max-width:780px;margin:0 auto"><h1>Troçki Kafe · İşletme Denemesi</h1>
 ${new URLSearchParams(location.search).get('kur')==='1'?'<section class="surface"><h2>Telefonuna kur</h2>'+businessInstallSteps()+'</section>':''}
@@ -287,6 +307,17 @@ async function scanDeviceQr(){
 
 async function handle(action:string){const [kind,...parts]=action.split(':');const id=parts.join(':');
  if(kind==='device-login'){if(busy||!deviceToken)return;busy=true;loginError='';render();try{await client.redeemDeviceLogin(deviceToken);deviceToken='';await refresh(true);}catch(err){loginError=errorMessage(err);deviceToken='';}finally{busy=false;render();}}
+ else if(kind==='cashier-switch'&&cashierTerminal&&view){
+  if(!verifyShiftReady()||modal.open)return;
+  showModal(`<h2>Kasiyer Değiştir</h2><p>Vardiyaya başlayacak kasiyeri seçin.</p>${cashierSelectList()}${cashierJoinForm()}`);
+ }
+ else if(kind==='switch-cashier'&&business&&cashierTerminal){
+  if(!verifyShiftReady())return;
+  busy=true;
+  try{view=await business.switchCashier(id);page='tables';search='';category='Tümü';online=true;if(modal.open)modal.close();toast(view.staff.name+' kasada aktif.');}
+  catch(err){if(modal.open)modal.close();toast(errorMessage(err),true);}
+  finally{busy=false;render();}
+ }
  else if(kind==='nav'){if(id==='counter'&&!canCounter())return;if(Object.keys(cart).length&&id!=='tables'){toast('Yeni siparişiniz masa ekranında bekliyor.');}page=id;search='';category='Tümü';render();window.scrollTo(0,0);}
  else if(kind==='table'){if(selected!==Number(id)&&Object.keys(cart).length){toast('Önce yeni siparişi kaydedin veya ürün adetlerini sıfırlayın.',true);return;}selected=Number(id);render();if(innerWidth<900)document.querySelector('#order-panel')?.scrollIntoView({behavior:'smooth',block:'start'});}
  else if(kind==='filter'){filter=id;render();}
@@ -339,6 +370,15 @@ document.addEventListener('input',ev=>{const input=ev.target as HTMLInputElement
 document.addEventListener('change',ev=>{const input=ev.target as HTMLSelectElement;if(input.id==='demo-role'){client.demoRole=input.value as Role;cart={};void refresh(true);}});
 document.addEventListener('submit',ev=>{ev.preventDefault();void submit(ev.target as HTMLFormElement).catch(err=>toast(errorMessage(err),true));});
 async function submit(form:HTMLFormElement){const data=new FormData(form);const str=(key:string)=>String(data.get(key)||'');
+ if(form.id==='cashier-terminal-join'&&business&&cashierTerminal){
+  if(!verifyShiftReady())return;
+  const submit=form.querySelector<HTMLButtonElement>('button[type=submit]'),status=form.querySelector<HTMLElement>('[role=alert]');
+  if(submit)submit.disabled=true;busy=true;
+  try{await business.join(str('code').trim().toLowerCase());await refresh(true);page='tables';if(modal.open)modal.close();render();}
+  catch(err){if(status)status.textContent=errorMessage(err);else toast(errorMessage(err),true);}
+  finally{busy=false;if(submit)submit.disabled=false;}
+  return;
+ }
  if(form.id==='counter-payment-form'){
   if(!canCounter()||busy||client.pending||!Object.keys(counterCart).length)return;
   const method=str('method');if(method!=='cash'&&method!=='card')return;

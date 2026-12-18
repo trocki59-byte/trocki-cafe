@@ -6,10 +6,43 @@ export const companyMode=location.pathname.split('/').filter(Boolean).includes('
 export type CompanyInfo={name:string;address:string;phone:string;email:string;taxOffice:string;taxNumber:string};
 export type SetupStaff={name:string;role:'cashier'|'waiter'};
 const sessionKey='trocki-cafe-company-device-v1';
+const terminalKey='trocki-cafe-terminal-profiles-v1', terminalActiveKey='trocki-cafe-terminal-active-v1';
+export const cashierTerminal=companyMode&&new URLSearchParams(location.search).get('kasa')==='1';
+type RegisteredCashier={id:string;name:string;token:string};
+function readTerminalProfiles():RegisteredCashier[]{
+ try{const rows=JSON.parse(localStorage.getItem(terminalKey)||'[]');return Array.isArray(rows)?rows.filter(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&/^[a-f0-9]{64}$/.test(p.token)):[];}
+ catch{return [];}
+}
 export class BusinessClient extends CafeClient {
+ private terminalToken=readTerminalProfiles().find(p=>p.id===localStorage.getItem(terminalActiveKey))?.token||'';
  constructor(){super();this.supabase=null;}
+ cashierProfiles(){return cashierTerminal?readTerminalProfiles().map(({id,name})=>({id,name})):[];}
+ private forgetCashier(token:string){
+  const profiles=readTerminalProfiles();
+  if(profiles.find(p=>p.token===token)?.id===localStorage.getItem(terminalActiveKey))localStorage.removeItem(terminalActiveKey);
+  localStorage.setItem(terminalKey,JSON.stringify(profiles.filter(p=>p.token!==token)));
+  if(this.terminalToken===token)this.terminalToken='';
+ }
+ private activateCashier(token:string,state:View){
+  if(state.staff.role!=='cashier')throw Error('Bu ekrana yalnızca kasiyer hesabı bağlanabilir.');
+  const {name,id}=state.staff,profiles=readTerminalProfiles();
+  localStorage.setItem(terminalKey,JSON.stringify([...profiles.filter(p=>p.id!==id),{id,name,token}]));
+  localStorage.setItem(terminalActiveKey,id);
+  this.terminalToken=token;this.userId=id;
+  return state;
+ }
+ async switchCashier(id:string){
+  if(!cashierTerminal||this.pending)throw Error('Önce bekleyen işlemi tamamlayın.');
+  const entry=readTerminalProfiles().find(p=>p.id===id);
+  if(!entry)throw Error('Kasiyer bu kasaya bağlı değil.');
+  try{
+   const state=await this.request<View>('cafe2_snapshot',{p_token:entry.token});
+   if(state.staff.id!==id||state.staff.role!=='cashier'){this.forgetCashier(entry.token);throw Error('Kasiyer erişimi değişti. Yeni cihaz kodu alın.');}
+   return this.activateCashier(entry.token,state);
+  }catch(err){if((err as {code?:string}).code==='42501')this.forgetCashier(entry.token);throw err;}
+ }
  get isDemo(){return false;}
- private get token(){return localStorage.getItem(sessionKey)||'';}
+ private get token(){return cashierTerminal?this.terminalToken:localStorage.getItem(sessionKey)||'';}
  get pendingKey(){return 'trocki-cafe-company-pending:'+this.userId;}
  private async request<T>(path:string,data:Record<string,unknown>):Promise<T>{
   const res=await fetch(deployedConnection.url+'/rest/v1/rpc/'+path,{
@@ -21,15 +54,38 @@ export class BusinessClient extends CafeClient {
   return content as T;
  }
  async load():Promise<View|null>{
-  if(!this.token)return null;
-  try{const state=await this.request<View>('cafe2_snapshot',{p_token:this.token});this.userId=state.staff.id;return state;}
-  catch(err){if((err as {code?:string}).code==='42501'){localStorage.removeItem(sessionKey);return null;}throw err;}
+  const token=this.token;if(!token)return null;
+  try{
+   const state=await this.request<View>('cafe2_snapshot',{p_token:token});
+   if(token!==this.token)throw Error('Oturum değişti.');
+   if(cashierTerminal&&state.staff.role!=='cashier'){this.forgetCashier(token);return null;}
+   this.userId=state.staff.id;
+   if(cashierTerminal){
+    const profiles=readTerminalProfiles(), entry=profiles.find(p=>p.token===token);
+    if(entry&&entry.name!==state.staff.name){entry.name=state.staff.name;localStorage.setItem(terminalKey,JSON.stringify(profiles));}
+   }
+   return state;
+  }catch(err){if((err as {code?:string}).code==='42501'){if(cashierTerminal)this.forgetCashier(token);else if(token===this.token)localStorage.removeItem(sessionKey);return null;}throw err;}
  }
  async create(code:string,info:CompanyInfo,name:string,staff:SetupStaff[],logo?:string){
+  if(cashierTerminal)throw Error('Yeni işletmeyi yönetici ekranından kurun.');
   const token=await this.request<string>(logo?'cafe2_setup_with_logo':'cafe2_setup',{p_license:code,p_info:info,p_manager:name,p_staff:staff,...(logo?{p_logo:logo}:{})});
   localStorage.setItem(sessionKey,token);
  }
- async join(code:string){const token=await this.request<string>('cafe2_join',{p_code:code});localStorage.setItem(sessionKey,token);}
+ async join(code:string){
+  if(!cashierTerminal){const token=await this.request<string>('cafe2_join',{p_code:code});localStorage.setItem(sessionKey,token);return;}
+  if(this.pending)throw Error('Önce bekleyen işlemi tamamlayın.');
+  let anchor=this.terminalToken||readTerminalProfiles()[0]?.token||null;
+  if(anchor&&!this.terminalToken){
+   for(const entry of readTerminalProfiles()){
+    try{const state=await this.request<View>('cafe2_snapshot',{p_token:entry.token});if(state.staff.role==='cashier'){anchor=entry.token;break;}this.forgetCashier(entry.token);anchor=null;}
+    catch(err){if((err as {code?:string}).code!=='42501')throw err;this.forgetCashier(entry.token);anchor=null;}
+   }
+  }
+  const token=await this.request<string>('cafe2_join_cashier_terminal',{p_code:code,p_token:anchor});
+  const state=await this.request<View>('cafe2_snapshot',{p_token:token});
+  this.activateCashier(token,state);
+ }
  deleteStaff(id:string){return this.request<View>('cafe2_delete_staff',{p_token:this.token,p_member:id});}
  readCompanyLogo(){return this.request<string>('cafe2_company_logo',{p_token:this.token});}
  readStaffAvatars(ids:string[]){return this.request<Record<string,string>>('cafe2_staff_avatars',{p_token:this.token,p_members:ids});}
@@ -42,7 +98,7 @@ export class BusinessClient extends CafeClient {
   const state=await this.load();
   if(state?.staff.role==='manager')throw new Error('Yönetici oturumu bu cihazda açık kalır.');
   if(this.token)await this.request('cafe2_leave',{p_token:this.token});
-  localStorage.removeItem(sessionKey);
+  if(cashierTerminal)this.forgetCashier(this.terminalToken);else localStorage.removeItem(sessionKey);
  }
  async send(action:Action):Promise<View>{
   if(!this.token)throw new Error('Bu cihaz bağlı değil.');

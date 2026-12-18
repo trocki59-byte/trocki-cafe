@@ -45,3 +45,9 @@ dialog.staff-photo-dialog{box-sizing:border-box;width:min(calc(100% - 24px),540p
 .mola-cafe-frame img{max-height:136px;object-fit:contain}
 .company-logo-preview{width:min(100%,240px);padding:8px;margin:12px 0;border:1px solid #aa864e;border-radius:10px}
 .company-logo-preview img{display:block;max-width:100%;max-height:90px;object-fit:contain;margin:auto}
+
+.terminal-join{display:grid;gap:8px;margin-top:20px}
+.terminal-join .form-error:empty{display:none}
+.terminal-cashiers button{min-height:42px}
+.staff-terminal-name{font-weight:700;max-width:20ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:700px){.staff-terminal-name{display:none}.top-right [data-action="cashier-switch"]{font-size:11px;padding:8px}}
