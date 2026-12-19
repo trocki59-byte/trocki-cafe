@@ -20,12 +20,13 @@ const isCarton=(p:Product)=>p.category==='Su ve İçecekler'&&/\bkarton\b/i.test
 const isMineralBottle=(p:Product)=>p.category==='Su ve İçecekler'&&(/\bmaden suyu\b/i.test(p.name)||p.id.startsWith('maden-suyu-'))&&!isCan(p);
 const packaged=(p:Product)=>isCan(p)||isCarton(p)||isMineralBottle(p);
 export function categoryMatches(p:Product,c:string){return c==='Tümü'||(c==='Kutu İçecekler'?isCan(p):c==='Karton Meyve Suyu'?isCarton(p):c==='Şişe Maden Suları'?isMineralBottle(p):p.category===c);}
-export function productMedia(p:Product){
+export function productMedia(p:Product,eager=false){
+ const loading=eager?"eager":"lazy";
  const exact=brandPackImages.get(p.id);
- if(exact)return `<img class="drink-pack-photo" src="${import.meta.env.BASE_URL}images/${exact}.webp" alt="" loading="lazy"/>`;
+ if(exact)return `<img class="drink-pack-photo" src="${import.meta.env.BASE_URL}images/${exact}.webp" alt="" loading="${loading}"/>`;
  const extra=drinkExtraCells.get(p.id),cell=extra??drinkCells.get(p.id);
  if(cell!==undefined&&packaged(p))return `<span aria-hidden="true" class="drink-pack-shot${extra===undefined?'':' drink-pack-shot--extra'}" style="--pack-x:${(cell%4)*100/3}%;--pack-y:${Math.floor(cell/4)*100/3}%"></span>`;
- return `<img src="${import.meta.env.BASE_URL}images/${image(p)}.jpg" alt="" loading="lazy"/>`;
+ return `<img src="${import.meta.env.BASE_URL}images/${image(p)}.jpg" alt="" loading="${loading}"/>`;
 }
 
 export function packageTabs(products:Product[]){
